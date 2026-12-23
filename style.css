@@ -428,6 +428,52 @@ input[type="checkbox"] { accent-color: var(--fill); width: 18px; height: 18px; }
 }
 @media print { .top, .outline, .ch-nav, .copy { display: none; } .js .chapter { display: block; } }
 
+/* a problem from a paper: plan first, then open the folds one by one */
+.think { margin: 48px 0; padding-bottom: 8px; }
+.think h4 { margin-top: 0; }
+.think textarea { display: block; width: 100%; min-height: 108px; margin: 4px 0 6px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); color: var(--ink); font: inherit; font-size: 16.5px; line-height: 1.7; resize: vertical; }
+.think textarea::placeholder { color: var(--ink2); opacity: 1; }
+.think .w-key { border-top: 1px solid var(--line); }
+.think .w-key > div > :last-child { margin-bottom: 16px; }
+.quote { margin: 28px 0; padding: 2px 0 2px 20px; border-left: 3px solid var(--line); }
+.quote blockquote { margin: 0 0 10px; font: 400 17.5px/1.75 var(--serif); }
+.quote .q-zh { font-size: 16px; line-height: 1.75; }
+.quote .q-zh p { margin: 0 0 8px; }
+.quote figcaption { font-size: 13.5px; line-height: 1.6; color: var(--ink2); }
+.dotpair { display: grid; grid-template-columns: 1fr 1fr; gap: 20px 40px; max-width: 520px; }
+.dots { display: grid; grid-template-columns: repeat(10, 1fr); gap: 5px; max-width: 210px; }
+.dots i { aspect-ratio: 1; border-radius: 50%; background: var(--mute); }
+.dotpair p { margin: 10px 0 0; font-size: 14.5px; line-height: 1.6; color: var(--ink2); }
+.dotpair .dots-t { margin: 0 0 10px; min-height: 3.2em; color: var(--ink); }
+
+/* notebook: questions and thoughts, kept on this device */
+.nb-btn { position: fixed; right: max(18px, env(safe-area-inset-right)); bottom: calc(18px + env(safe-area-inset-bottom)); z-index: 18; min-height: 46px; padding: 0 20px; border-radius: 23px; background: var(--bar); -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px); border: 1px solid var(--line); color: var(--link); font-size: 15px; box-shadow: 0 4px 18px rgba(0, 0, 0, .1); }
+.nb-btn.pick { background: var(--fill); border-color: var(--fill); color: var(--onfill); }
+.nbk { position: fixed; top: 0; right: 0; bottom: 0; z-index: 40; width: min(420px, 100vw); display: flex; flex-direction: column; background: var(--bg); border-left: 1px solid var(--line); box-shadow: -12px 0 40px rgba(0, 0, 0, .12); padding-top: env(safe-area-inset-top); }
+.nbk[hidden] { display: none; }
+.nb-head { display: flex; justify-content: space-between; align-items: center; min-height: 52px; padding: 0 20px; border-bottom: 1px solid var(--hair); font-weight: 600; }
+.nb-head button, .nb-item button, .nb-x { min-height: 44px; padding: 0 6px; color: var(--link); font-size: 14.5px; font-weight: 400; }
+.nb-body { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding: 16px 20px calc(28px + env(safe-area-inset-bottom)); }
+.nbk p { margin: 0; }
+.nb-where, .nb-tip { font-size: 13.5px; line-height: 1.6; color: var(--ink2); }
+.nb-q { margin: 8px 0 0; padding-left: 12px; border-left: 3px solid var(--line); font-size: 14.5px; line-height: 1.65; color: var(--ink2); overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; overflow: hidden; }
+.nbk textarea { display: block; width: 100%; min-height: 96px; margin: 10px 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); color: var(--ink); font: inherit; font-size: 16.5px; line-height: 1.65; resize: vertical; }
+.nb-row { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; }
+.nb-list { margin-top: 24px; border-top: 1px solid var(--hair); }
+.nb-list h5 { margin: 20px 0 2px; font-size: 14px; font-weight: 600; color: var(--ink2); }
+.nb-item { padding: 12px 0 4px; border-bottom: 1px solid var(--hair); }
+.nb-item .nb-t { margin-top: 6px; font-size: 16px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
+.nb-item.ok .nb-t { color: var(--ink2); }
+.nb-item b { font-size: 13px; color: var(--ink2); }
+.nb-out { margin-top: 26px; }
+.nb-out .nb-tip { margin-top: 12px; }
+.nb-out label { display: flex; gap: 10px; align-items: center; min-height: 44px; font-size: 14.5px; }
+.nb-flash { animation: nb-flash 2.4s ease-out; border-radius: 6px; }
+@keyframes nb-flash { 0%, 40% { background: var(--soft); box-shadow: 0 0 0 8px var(--soft); } 100% { background: transparent; box-shadow: 0 0 0 8px transparent; } }
+@media (prefers-reduced-motion: reduce) { .nb-flash { animation: none; outline: 3px solid var(--fill); } }
+@media print { .nbk, .nb-btn { display: none; } }
+.chapter { padding-bottom: 130px; }
+
 /* first page of the web edition: is the whole tutorial on this device? */
 .saved { max-width: 36em; min-height: 58px; margin: 32px 0 0; font-size: 15px; line-height: 1.7; color: var(--ink2); }
 .saved-line { position: relative; margin: 0; padding-left: 26px; color: var(--ink); font-size: 16px; }

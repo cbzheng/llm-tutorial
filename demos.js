@@ -265,6 +265,17 @@
   };
 
   /* ---- ch5: one reward model, two groups ---- */
+  DEMOS.bt = (st) => {
+    const N = 100; const val = { d: 0 };
+    const grid = (label) => { const g = h('div', { class: 'dots', role: 'img' }); for (let i = 0; i < N; i += 1) g.append(h('i', {})); const cap = h('p', {}); const box = h('div', {}, h('p', { class: 'dots-t', text: label }), g, cap); box.show = (n, colors, text) => { Array.from(g.children).forEach((x, i) => { x.style.background = i < n ? colors[0] : colors[1]; }); g.setAttribute('aria-label', text); cap.textContent = text; }; return box; };
+    const a = grid('100 个人各挑一份'); const b = grid('100 组人，每组两个人各挑一份'); const line = say();
+    const draw = () => {
+      const p = 1 / (1 + Math.exp(-val.d)); const same = p * p + (1 - p) * (1 - p); const n = Math.round(100 * p); const m = Math.round(100 * same);
+      a.show(n, ['var(--s1)', 'var(--mute)'], `${n} 个挑 A，${100 - n} 个挑 B`); b.show(m, ['var(--s3)', 'var(--mute)'], `${m} 组意见一致，${100 - m} 组不一致`);
+      line.textContent = `分差 ${val.d.toFixed(1).replace('-', '−')}：一个人挑 A 的机会 ${pct(p)}，两个人意见一致的机会 ${pct(same)}。`;
+    };
+    st.append(ctl(slider('A 比 B 高多少分', { min: -4, max: 4, step: 0.1, value: 0, fmt: (v) => v.toFixed(1).replace('-', '−') }, (v) => { val.d = v; draw(); })), h('div', { class: 'dotpair' }, a, b), line); draw();
+  };
   DEMOS.pref = (st) => {
     const W = Array.from({ length: 101 }, (_, i) => i / 100); const mu = [0.2, 0.8]; const sd = 0.25; const beta = 4;
     const u = (w, m) => -((w - m) ** 2) / (2 * sd * sd); const sig = (x) => 1 / (1 + Math.exp(-x));
