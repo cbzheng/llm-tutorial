@@ -169,8 +169,17 @@
         s.addEventListener('click', function () { pick(s.getAttribute('data-s')); });
         s.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(s.getAttribute('data-s')); } });
       });
+      // a long passage starts folded: about sixty words, then a button for the rest
+      var seen = 0; var far = 0; var all = $$('.s', r);
+      all.forEach(function (s) { if (seen >= 60) { s.classList.add('far'); far += 1; } seen += s.textContent.split(/\s+/).length; });
+      if (far && seen > 90) {
+        $$('.r-body blockquote p', r).forEach(function (p) { if (!$('.s:not(.far)', p)) p.classList.add('far'); });
+        var m = document.createElement('button'); m.type = 'button'; m.className = 'btn r-more'; m.textContent = '展开这段原文，还有 ' + far + ' 句';
+        m.addEventListener('click', function () { r.classList.remove('folded'); });
+        r.classList.add('folded'); $('.r-tools', r).insertBefore(m, $('.r-tools', r).firstChild);
+      }
       var b = $('.r-all', r);
-      if (b) b.addEventListener('click', function () { var on = r.classList.toggle('all'); b.textContent = on ? '收起导读' : '显示全部导读'; });
+      if (b) b.addEventListener('click', function () { r.classList.remove('folded'); var on = r.classList.toggle('all'); b.textContent = on ? '收起导读' : '显示全部导读'; });
     });
   }
 
@@ -357,6 +366,7 @@
         if (!hit && n.sec) hit = $$('h2', sec).filter(function (x) { return x.textContent.trim() === n.sec; })[0];      // by its words: numbers can shift in a new edition
         if (!hit) return;
         for (var d = hit.closest('details'); d; d = d.parentElement.closest('details')) d.open = true;
+        var fold = hit.closest('.reading.folded'); if (fold) fold.classList.remove('folded');
         hit.scrollIntoView({ block: 'center' }); hit.classList.remove('nb-flash'); void hit.offsetWidth; hit.classList.add('nb-flash');
         setTimeout(function () { hit.classList.remove('nb-flash'); }, 2600);
       }, 80);

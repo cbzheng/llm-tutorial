@@ -474,6 +474,26 @@ input[type="checkbox"] { accent-color: var(--fill); width: 18px; height: 18px; }
 @media print { .nbk, .nb-btn { display: none; } }
 .chapter { padding-bottom: 130px; }
 
+/* the rest of a passage, longer passages and whole-paper summaries */
+.reading.folded .far { display: none; }
+.reading:not(.folded) .r-more { display: none; }
+.dgs { margin: 12px 0 2px; border-top: 1px solid var(--hair); }
+.dgs details.dg { margin: 0; border: 0; border-bottom: 1px solid var(--hair); }
+.dgs details.dg:last-child { border-bottom: 0; }
+.dgs summary { font: 600 16px/1.5 var(--sans); }
+.dgs summary small { display: block; font-weight: 400; font-size: 14.5px; line-height: 1.6; color: var(--ink2); }
+.dgs details.dg > div { padding: 0 0 14px; font-size: 16px; line-height: 1.75; }
+.dgs h5 { margin: 18px 0 4px; font: 600 15px/1.5 var(--sans); }
+.dgs p { margin: 0 0 10px; }
+.dgs ul { margin: 0 0 10px; padding-left: 20px; }
+.dgs li { margin: 0 0 8px; }
+.dg-p + .dg-p { margin-top: 26px; padding-top: 6px; border-top: 1px solid var(--hair); }
+.dgs .dg-why { color: var(--ink2); font-size: 15px; }
+.dgs blockquote { margin: 0; font: 400 17.5px/1.75 var(--serif); }
+.dgs .dg-zh { margin: 4px 0 0; border: 0; }
+.dgs .dg-zh summary { font-size: 15px; font-weight: 500; }
+.dg-see { margin: 10px 0 4px; font-size: 14.5px; }
+
 /* first page of the web edition: is the whole tutorial on this device? */
 .saved { max-width: 36em; min-height: 58px; margin: 32px 0 0; font-size: 15px; line-height: 1.7; color: var(--ink2); }
 .saved-line { position: relative; margin: 0; padding-left: 26px; color: var(--ink); font-size: 16px; }
