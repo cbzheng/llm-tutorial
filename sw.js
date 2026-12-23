@@ -1,9 +1,9 @@
 /* Keeps the whole tutorial on this device, so that it opens without a network.
    pages.py fills in VERSION and FILES; each entry is [path, bytes, sha256]. */
 'use strict';
-var VERSION = '3deeb7ed7f';
+var VERSION = '2554f73bcc';
 var FILES = [
-  ["./", 4817027, "68120466b67b07c8cceec60db8794ccc9a3634f89a781d2e4654a517ac34aee6"],
+  ["./", 4834848, "3e5bfc6be4c50f00d89b0099c17a763db1f976baf100bea7ccd29da1c8cb9c1c"],
   ["library.js", 181686, "2c9ba9932e16ad6ff2f2c12e6220119af940b97140f332b73282cb1901c63696"],
   ["demos.js", 58081, "fb37ac16c1c9ff1e399586e26e0073c1957e90ca25028242bd9cdb70f6063d6b"],
   ["data.js", 54116, "6de6d9dd32df2bbd7c3c664b19cf4e3114eb56c12c90ef45de79665beff97471"],
