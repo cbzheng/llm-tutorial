@@ -46,12 +46,13 @@
   /* Where the reader is. A home-screen app and a tab put aside are often loaded again from the start,
      so the place is kept as a block of the text, which also survives turning the screen. */
   var TOP = 64; var goTo = null;
-  function blocks() { return $$('.body > *', document.getElementById(active)); }
+  function blocks() { return $$('.body > *:not(.en)', document.getElementById(active)); }
   function keepPlace() {
     if (active === 'start') return;
     blocks().some(function (x, i) {
-      var r = x.getBoundingClientRect();
-      if (!r.height || r.bottom <= TOP) return false;
+      var r = x.getBoundingClientRect(), n = x.nextElementSibling;
+      var end = r.height && n && n.classList.contains('en') ? n.getBoundingClientRect().bottom : r.bottom;
+      if (!r.height || end <= TOP) return false;
       state.b = i || r.top < TOP ? [i, +Math.max(0, (TOP - r.top) / r.height).toFixed(4)] : null;
       return true;
     });

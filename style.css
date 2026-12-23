@@ -494,6 +494,18 @@ input[type="checkbox"] { accent-color: var(--fill); width: 18px; height: 18px; }
 .dgs .dg-zh summary { font-size: 15px; font-weight: 500; }
 .dg-see { margin: 10px 0 4px; font-size: 14.5px; }
 
+/* English names under a paragraph */
+.en { margin: -6px 0 24px; padding: 2px 0 2px 14px; border-left: 2px solid var(--hair); font-size: 14.5px; line-height: 1.65; color: var(--ink2); }
+.en p { margin: 0 0 4px; font-size: inherit; line-height: inherit; }
+.en b { font-weight: 600; color: var(--ink); margin-right: 10px; }
+.en span { color: var(--ink); margin-right: 10px; }
+.en .en-line { margin-top: 6px; font: 400 15.5px/1.6 var(--serif); color: var(--ink); }
+.dg .en { margin: 4px 0 20px; padding: 0; border: 0; }
+.en-all { margin: 0; }
+.en-all > div { padding: 7px 0; border-bottom: 1px solid var(--hair); }
+.en-all dt { font-weight: 600; }
+.en-all dd { margin: 0; font-size: 15px; color: var(--ink2); }
+
 /* first page of the web edition: is the whole tutorial on this device? */
 .saved { max-width: 36em; min-height: 58px; margin: 32px 0 0; font-size: 15px; line-height: 1.7; color: var(--ink2); }
 .saved-line { position: relative; margin: 0; padding-left: 26px; color: var(--ink); font-size: 16px; }
