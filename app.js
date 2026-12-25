@@ -417,7 +417,7 @@
     safely('questions', questions); safely('scores', scores); safely('readings', readings); safely('popovers', popovers);
     safely('copy', copying); safely('checklists', checklists); safely('writing', writing); safely('library', library); safely('notebook', notebook);
     $('#tocbtn').addEventListener('click', function () { toc(!$('#toc').classList.contains('open')); });
-    window.addEventListener('hashchange', function () { closePop(); show(location.hash); toPlace(goTo); goTo = null; });
+    window.addEventListener('hashchange', function () { closePop(); var b = goTo; goTo = null; show(location.hash); if (b) backTo(b); });
     var tick = false; var rest;
     window.addEventListener('scroll', function () {
       clearTimeout(rest); rest = setTimeout(keepPlace, 400);

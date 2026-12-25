@@ -1,14 +1,14 @@
 /* Keeps the whole tutorial on this device, so that it opens without a network.
    pages.py fills in VERSION and FILES; each entry is [path, bytes, sha256]. */
 'use strict';
-var VERSION = 'c67b7f78da';
+var VERSION = '4f6227a719';
 var FILES = [
-  ["./", 5693698, "658da503e451375920ae886cb20e8a186339f3b119c37efdd83a1165bbf2a953"],
-  ["library.js", 180534, "c58144402176e0cc35ecb6942e7b0a3443e5e48b4e8cfd0c2a77f94a85249221"],
-  ["demos.js", 58081, "fb37ac16c1c9ff1e399586e26e0073c1957e90ca25028242bd9cdb70f6063d6b"],
+  ["./", 10576080, "624c61278ab0cde6a62cb4af7506470fd8d063911c3a1ebe6c6012640dbc9530"],
+  ["demos.js", 602434, "01eb74ebc977829dbcb5479214800dd2702adf80fc386454caf987be1a66d011"],
+  ["library.js", 161706, "ddfda4be22105120bcc23ba140489fd096fa4c235a66b9d1dc66c4a860a6773f"],
   ["data.js", 54116, "6de6d9dd32df2bbd7c3c664b19cf4e3114eb56c12c90ef45de79665beff97471"],
-  ["style.css", 36051, "42cd70b4854414365b63573d71348064479ed5ea9d10063749c3650b9422da87"],
-  ["app.js", 31763, "3417047f0cda45b655718f37ec659a512909019662ba45f8f4735dd88bbd0f48"],
+  ["style.css", 37624, "a97c48eedd1faad2d68cd2c10a1df9f940787a06cf3ade4dfb1298f64d850ea6"],
+  ["app.js", 31780, "4f1ea63a640537246dfb9bd7bfd58d6a723008c61ac6641ea6843c44cc749bd1"],
   ["icon-512.png", 10775, "23edceb0138da166be15fa269a1668ae11d361d58cc49c40bf1c10c62c67c255"],
   ["icon-192.png", 7558, "0d66b8249217ee61b3dc1bd2154efb13aff0eb50f1f2f0243f3a4ae2e0c1d688"],
   ["icon-180.png", 7387, "1817cf9e8afb6c7abf23da0ae4cf9765c2215a8fffd3a4c97d3fca14b9951854"],
