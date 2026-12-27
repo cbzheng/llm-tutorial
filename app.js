@@ -13,6 +13,63 @@
   function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* private mode */ } }
   function safely(name, fn) { try { fn(); } catch (e) { if (window.console) console.error('[tutorial] ' + name, e); } }
 
+  /* The one map of training that stands on top of every chapter. Written once: build.mjs runs it for the page without scripts, app.js for the clicks. */
+var TMAP = (function () {
+  var FLOW = ['data', 'tok', 'arch', 'pre', 'base', 'sft', 'pref', 'rl', 'chat', 'use'];
+  var BREAK = { base: '底座|模型', chat: '对话、|推理|模型', use: '推理与|使用' };
+  var MARK = { base: 1, chat: 1 };
+  function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+  function lines(id, t) { var c = Array.from(t); return (BREAK[id] ? BREAK[id].split('|') : c.length > 3 ? [c.slice(0, Math.ceil(c.length / 2)).join(''), c.slice(Math.ceil(c.length / 2)).join('')] : [t]).map(esc).join('<br>'); }
+  var mod = function (id) { return id.split('.')[0]; };
+  function find(map, id) {
+    var hit = null;
+    map.nodes.forEach(function (n) { if (n.id === id) hit = n; (n.kids || []).forEach(function (k) { if (k.id === id) hit = k; }); });
+    (map.products || []).forEach(function (p) { if (p.id === id) hit = p; });
+    return hit;
+  }
+  // where a module's small parts unfold: over the map, under the first row of a narrow screen, or under the map
+  var zone = function (id) { return id === 'eval' || id === 'look' ? 'T' : FLOW.indexOf(id) >= 0 && FLOW.indexOf(id) < 5 ? 'A' : 'B'; };
+  /* o: at = parts this chapter is about; open = modules unfolded now; pick = the part or module being read; plain = no chapter, nothing faded */
+  function html(map, o) {
+    var at = o.at || []; var on = {}; at.forEach(function (a) { on[mod(a)] = 1; });
+    var open = o.open || Object.keys(on); var few = open.length > 2;
+    function box(id, cls, inner) {
+      var n = find(map, id); if (!n) return '';
+      var state = (on[id] ? ' on' : '') + (open.indexOf(id) >= 0 ? ' open' : '') + (o.pick === id ? ' pick' : '');
+      return '<button type="button" class="tm-n n-' + id + cls + state + '" data-n="' + id + '"' + (MARK[id] ? '' : ' aria-expanded="' + (open.indexOf(id) >= 0) + '"') + (on[id] ? ' aria-label="' + esc(n.title) + '，本课在这里"' : ' aria-label="' + esc(n.title) + '"') + '><span>' + inner(n) + '</span></button>';
+    }
+    var flow = FLOW.map(function (id, i) { return box(id, (MARK[id] ? ' prod' : '') + (i < 5 ? ' rA' : ' rB'), function (n) { return lines(id, n.title); }); }).join('');
+    var side = ['eval', 'look', 'sys'].map(function (id) { return box(id, '', function (n) { return esc(n.title) + (id === 'sys' ? '<small>托着预训练到强化学习</small>' : ''); }); }).join('');
+    var stems = '';
+    var panels = ['T', 'A', 'B'].map(function (z) {
+      var ms = open.filter(function (id) { return zone(id) === z && find(map, id); }); if (!ms.length) return '';
+      var rows = ms.map(function (id) {
+        var n = find(map, id);
+        var kids = (n.kids || []).filter(function (k) { return !few || at.indexOf(k.id) >= 0 || k.id === o.pick; });
+        if (few && !kids.length) return '';      // the module as a whole, with others beside it: its colour says enough
+        stems += '<i class="tm-stem s-' + id + ' z' + z + '" aria-hidden="true"></i>';
+        return '<div class="tm-row"><b>' + esc(n.title) + '</b><div>' + kids.map(function (k) {
+          return '<button type="button" class="tm-k' + (at.indexOf(k.id) >= 0 ? ' on' : '') + (o.pick === k.id ? ' pick' : '') + '" data-k="' + k.id + '" aria-pressed="' + (o.pick === k.id) + '">' + esc(k.title) + '</button>';
+        }).join('') + '</div></div>';
+      }).join('');
+      return rows && '<div class="tm-p p' + z + (few ? ' few' : '') + '">' + rows + '</div>';
+    }).join('');
+    return '<div class="tm-g' + (at.length ? '' : ' plain') + (/tm-p pA/.test(panels) && /tm-p pB/.test(panels) ? ' split' : '') + '" role="group" aria-label="大模型训练全流程图">' + '<i class="tm-back" aria-hidden="true"><span>量完，回头改</span></i><i class="tm-rail" aria-hidden="true"></i><i class="tm-turn" aria-hidden="true"></i>' + stems + side + flow + panels + '</div>';
+  }
+  /* the line under the map; no: chapter id -> its number, for the chapters that exist; here: the chapter being read */
+  function say(map, id, no, here, text) {
+    var n = id && find(map, id); if (!n) return '点一块，看它做什么。';
+    var go = n.ch === here ? '<span class="tm-here">就在这一课</span>' : n.ch && no[n.ch] ? '<a href="#' + n.ch + '">去' + no[n.ch].replace(/ /g, '&nbsp;') + '</a>' : '';
+    return '<b>' + esc(n.title) + '</b>' + esc(text || n.one || '') + go;
+  }
+  var strip = function (map, at) {
+    var n = at.map(mod).filter(function (x, i, a) { return a.indexOf(x) === i; }).length;
+    return '<span class="strip-in' + (n > 3 ? ' many' : '') + '">' + FLOW.concat(['eval', 'look', 'sys']).filter(function (id) { return !MARK[id]; }).map(function (id) { var n = find(map, id); return n ? '<span class="' + (at.some(function (a) { return mod(a) === id; }) ? 'on ' : '') + 'p-' + id + '">' + esc(n.title) + '</span>' : ''; }).join('') + '<em>本课用在 ' + n + ' 处</em></span>';
+  };
+  return { html: html, say: say, strip: strip, find: find, mod: mod, esc: esc };
+})();
+
+
   /* ---- routing ---- */
   var chapters = $$('.chapter');
   var ids = chapters.map(function (c) { return c.id; });
@@ -34,26 +91,34 @@
       var sec = document.getElementById(active);
       $('#where').textContent = active === 'start' ? '' : sec.getAttribute('data-title');
       $$('#toc a').forEach(function (a) { if (a.getAttribute('data-ch') === active) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
-      outline(); wideTables();
+      outline(); wideTables(); stripFor(sec);
+      var more = $('.toc-x'); if (more && sec.hasAttribute('data-extra')) more.open = true;
       if (active === 'start') resume();
       else if (state.at !== active) { state.at = active; state.b = null; save(); }
       if (window.TutorialDemos) window.TutorialDemos.mount(sec);
       if (!keep && !r.el) window.scrollTo(0, 0);
     } else if (!keep && !r.el) window.scrollTo(0, 0);
-    if (r.el) { var d = r.el.closest('details'); if (d) d.open = true; requestAnimationFrame(function () { r.el.scrollIntoView(); }); }
+    if (r.el) { unfold(r.el); follow(); r.el.scrollIntoView(); requestAnimationFrame(function () { follow(); r.el.scrollIntoView(); }); }
     progress();
   }
+  // opens every fold around an element, from the outside in
+  function unfold(x) { for (var d = x.closest('details'); d; d = d.parentElement.closest('details')) d.open = true; }
   /* Where the reader is. A home-screen app and a tab put aside are often loaded again from the start,
      so the place is kept as a block of the text, which also survives turning the screen. */
-  var TOP = 64; var goTo = null;
-  function blocks() { return $$('.body > *:not(.en)', document.getElementById(active)); }
+  var goTo = null; function top0() { return document.documentElement.classList.contains('strip') ? 96 : 64; }
+  // an optional chapter folds its sections; its blocks are counted as if it did not, so that a place saved earlier still fits
+  function blocks() {
+    var out = []; var take = function (x) { if (!x.classList.contains('en')) out.push(x); };
+    $$('.body > *', document.getElementById(active)).forEach(function (x) { if (x.matches('details.sec')) { out.push(x.firstElementChild); Array.prototype.forEach.call(x.lastElementChild.children, take); } else take(x); });
+    return out;
+  }
   function keepPlace() {
-    if (active === 'start') return;
+    if (active === 'start') return; var T = top0();
     blocks().some(function (x, i) {
       var r = x.getBoundingClientRect(), n = x.nextElementSibling;
       var end = r.height && n && n.classList.contains('en') ? n.getBoundingClientRect().bottom : r.bottom;
-      if (!r.height || end <= TOP) return false;
-      state.b = i || r.top < TOP ? [i, +Math.max(0, (TOP - r.top) / r.height).toFixed(4)] : null;
+      if (!r.height || end <= T || (x.tagName !== 'SUMMARY' && x.closest('details.sec:not([open])'))) return false;      // some browsers give a size to what a closed fold hides
+      state.b = i || r.top < T ? [i, +Math.max(0, (T - r.top) / r.height).toFixed(4)] : null;
       return true;
     });
     save();
@@ -61,8 +126,9 @@
   function toPlace(b) {
     var x = b && blocks()[b[0]];
     if (!x) return;
-    var r = x.getBoundingClientRect();
-    window.scrollTo(0, window.scrollY + r.top + r.height * b[1] - TOP);
+    var sec = x.closest('details.sec'); if (sec && x.tagName !== 'SUMMARY') sec.open = true;
+    follow(); var r = x.getBoundingClientRect();
+    window.scrollTo(0, window.scrollY + r.top + r.height * b[1] - 96); follow();      // past the map, so the strip is there
   }
   // After a reload the browser also jumps to #chN by itself, some engines well after 'load'. The place wins, until the reader touches the page.
   function backTo(b) {
@@ -92,13 +158,72 @@
   function progress() {
     var sec = document.getElementById(active);
     if (!sec) return;
+    follow();
     var r = sec.getBoundingClientRect();
     var span = Math.max(1, r.height - window.innerHeight);
     $('#bar').style.transform = 'scaleX(' + Math.min(1, Math.max(0, -r.top / span)).toFixed(4) + ')';
     var hs = (window.TUTORIAL_HEADS || {})[active] || [];
     var cur = '';
-    hs.forEach(function (h) { var e = document.getElementById(h.id); if (e && e.getBoundingClientRect().top < 140) cur = h.id; });
+    hs.forEach(function (h) { var e = document.getElementById(h.id); if (e && e.getBoundingClientRect().top < 160) cur = h.id; });
     $$('#outline a').forEach(function (a) { a.classList.toggle('on', a.getAttribute('href') === '#' + cur); });
+  }
+
+  /* ---- the map of training: on top of the chapter, as a thin strip while reading, and as a sheet over the page ---- */
+  var M = window.TUTORIAL_MAP; var strip; var sheet; var mapNow = null;
+  function drive(box) {      // box: .tmap, whose picture is drawn again after every tap
+    var id = box.getAttribute('data-map'); var at = M.at[id] || []; var plain = !at.length;
+    var first = plain ? (id === 'start' ? ['pre'] : []) : at.map(TMAP.mod).filter(function (x, i, a) { return a.indexOf(x) === i; });
+    var open = first; var pick = '';
+    function draw(focus) {
+      $('.tm-draw', box).innerHTML = TMAP.html(M.map, { at: at, open: open, pick: pick });
+      if (focus) { var b = $('[data-n="' + focus + '"],[data-k="' + focus + '"]', box); if (b) b.focus({ preventScroll: true }); }
+    }
+    function tell(text) { $('.tm-say', box).innerHTML = TMAP.say(M.map, pick, M.no, id, text); }
+    function uses(b) { $$('[data-u]', box).forEach(function (x) { x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); }); }
+    box.addEventListener('click', function (e) {
+      var b = e.target.closest('button'); if (!b || !box.contains(b)) return;
+      var n = b.getAttribute('data-n'); var k = b.getAttribute('data-k'); var u = b.getAttribute('data-u');
+      if (n) {
+        if (pick === n) { pick = ''; open = first; }                       // the same module again: back to how the map was
+        else { pick = n; if ((TMAP.find(M.map, n).kids || []).length) open = [n]; }
+        uses(); draw(n); tell();
+      } else if (k) { pick = pick === k ? '' : k; uses(); draw(k); tell(); }
+      else if (u) { var same = b.getAttribute('aria-pressed') === 'true'; pick = same ? '' : u; open = same ? first : [TMAP.mod(u)]; uses(same ? null : b); draw(); tell(same ? '' : b.nextElementSibling.textContent); }
+    });
+    return box;
+  }
+  function maps() {
+    if (!M) return;
+    $$('.tmap').forEach(drive);
+    strip = el('button', 'strip-b'); strip.type = 'button'; strip.hidden = true; strip.setAttribute('aria-haspopup', 'dialog');
+    $('.top').appendChild(strip); strip.addEventListener('click', function () { openMap(); });
+    $$('.sec-all .btn').forEach(function (b) { b.addEventListener('click', function () {
+      var all = $$('details.sec', b.closest('.chapter')); var on = all.some(function (d) { return !d.open; });
+      all.forEach(function (d) { d.open = on; }); b.textContent = on ? '全部收起' : '全部展开';
+    }); });
+  }
+  function stripFor(sec) {
+    mapNow = sec && $('.tmap', sec); if (!strip) return;
+    var at = M.at[active] || []; strip.innerHTML = TMAP.strip(M.map, at);
+    strip.setAttribute('aria-label', '打开训练全流程图。本课在：' + (at.map(function (a) { return TMAP.find(M.map, TMAP.mod(a)).title; }).filter(function (x, i, a) { return a.indexOf(x) === i; }).join('、') || '全流程'));
+    follow();
+  }
+  // the strip comes when the map has gone under the top bar, and moves what sticks below the bar (--top) down with it
+  function follow() {
+    if (!strip) return;
+    var on = !!mapNow && active !== 'start' && mapNow.getBoundingClientRect().bottom < 60;
+    if (strip.hidden === on) { strip.hidden = !on; document.documentElement.classList.toggle('strip', on); }
+  }
+  function openMap() {
+    if (sheet) return;
+    sheet = document.createElement('dialog'); sheet.className = 'sheet'; sheet.setAttribute('aria-label', '大模型训练全流程');
+    sheet.innerHTML = '<div class="sheet-in"><div class="sheet-h"><b>大模型训练全流程</b><button type="button" class="btn">关闭</button></div><div class="tmap" data-map="' + active + '"><div class="tm-draw"></div><p class="tm-say" aria-live="polite">点一块，看它做什么。</p></div></div>';
+    var at = M.at[active] || []; $('.tm-draw', sheet).innerHTML = TMAP.html(M.map, { at: at });
+    drive($('.tmap', sheet)); document.body.appendChild(sheet); document.documentElement.classList.add('sheeted');
+    function shut() { if (!sheet) return; var s = sheet; sheet = null; if (s.close && s.open) s.close(); s.remove(); document.documentElement.classList.remove('sheeted'); if (strip && !strip.hidden) strip.focus({ preventScroll: true }); }
+    sheet.addEventListener('close', shut);
+    sheet.addEventListener('click', function (e) { if (e.target === sheet || e.target.closest('.sheet-h button') || e.target.closest('a')) shut(); });
+    if (sheet.showModal) sheet.showModal(); else sheet.setAttribute('open', '');
   }
 
   /* ---- contents panel ---- */
@@ -300,7 +425,7 @@
     [where, quote, drop, ta, row, tip, list, out].forEach(function (x) { body.appendChild(x); });
     box.appendChild(head); box.appendChild(body); document.body.appendChild(btn); document.body.appendChild(box);
 
-    function name(id) { var c = document.getElementById(id); if (!c) return ''; var p = $('.ch-part', c); var m = p && p.textContent.match(/第 \d+ 章/); return (m ? m[0] + ' ' : '') + (c.getAttribute('data-title') || ''); }
+    function name(id) { var c = document.getElementById(id); if (!c) return ''; var p = $('.ch-part', c); var m = p && p.textContent.match(/第 \d+ 课|选修 \d+/); return (m ? m[0] + ' ' : '') + (c.getAttribute('data-title') || ''); }
     function here(node) {
       var hs = $$('h2', document.getElementById(active)); var h = null;
       hs.forEach(function (x) { if (node ? (x === node || x.contains(node) || (x.compareDocumentPosition(node) & 4)) : x.getBoundingClientRect().top < 160) h = x; });
@@ -366,7 +491,7 @@
         if (!hit && want) $$('.body p, .body li, .body h2, .body h3, .body h4', sec).some(function (x) { var t = flat(x.textContent); if (t.length > 11 && want.indexOf(t.slice(0, 40)) === 0) { hit = x; return true; } return false; });
         if (!hit && n.sec) hit = $$('h2', sec).filter(function (x) { return x.textContent.trim() === n.sec; })[0];      // by its words: numbers can shift in a new edition
         if (!hit) return;
-        for (var d = hit.closest('details'); d; d = d.parentElement.closest('details')) d.open = true;
+        unfold(hit); if (!hit.getClientRects().length) { hit = hit.closest('details'); if (!hit) return; }
         var fold = hit.closest('.reading.folded'); if (fold) fold.classList.remove('folded');
         hit.scrollIntoView({ block: 'center' }); hit.classList.remove('nb-flash'); void hit.offsetWidth; hit.classList.add('nb-flash');
         setTimeout(function () { hit.classList.remove('nb-flash'); }, 2600);
@@ -377,11 +502,13 @@
     function answers() {
       return $$('textarea[data-w]').filter(function (t) { return (state.w[t.getAttribute('data-w')] || '').trim(); }).map(function (t) {
         var s = t.closest('section'); return '### ' + name(t.closest('.chapter').id) + '：' + $('h4', s).textContent.trim() + '\n\n我的回答：' + state.w[t.getAttribute('data-w')].trim() + '\n';
-      });
+      }).concat(Object.keys(state.w).filter(function (k) { return (state.w[k] || '').trim() && !$('textarea[data-w="' + k + '"]'); }).map(function (k) {      // answers to questions that this edition no longer has
+        return '### ' + (name(k.split('-')[0]) || '其他') + '：旧版里的一道题，这一版已经拿掉\n\n我的回答：' + state.w[k].trim() + '\n';
+      }));
     }
     function text(notes) {
       var use = notes.filter(function (n) { return all || !n.ok; }); var s = '# 读《LLM 训练与可解释性》时的笔记\n\n下面是我离线阅读这份教程（https://cbzheng.github.io/llm-tutorial/）时记下的疑问和想法，每条都带着所在的章节和原文。请逐条回答：先用简单的话解释，再举一个例子；如果教程的说法不准确，请直接指出。\n'; var last = '';
-      use.forEach(function (n, i) { if (n.ch !== last) { s += '\n## ' + (name(n.ch) || '其他') + '\n'; last = n.ch; } s += '\n### ' + (i + 1) + '. ' + (n.sec || '本章') + '\n\n' + (n.quote ? '> ' + n.quote + '\n\n' : '') + (n.t || '（只摘了原文，请解释这一段。）') + '\n'; });
+      use.forEach(function (n, i) { if (n.ch !== last) { s += '\n## ' + (name(n.ch) || '其他') + '\n'; last = n.ch; } s += '\n### ' + (i + 1) + '. ' + (n.sec || '本课') + '\n\n' + (n.quote ? '> ' + n.quote + '\n\n' : '') + (n.t || '（只摘了原文，请解释这一段。）') + '\n'; });
       var a = mine ? answers() : []; if (a.length) s += '\n# 我对思考题的回答，请点评\n\n' + a.join('\n');
       return s;
     }
@@ -414,7 +541,7 @@
 
   function start(data) {
     load(data && data.tutorial);
-    safely('questions', questions); safely('scores', scores); safely('readings', readings); safely('popovers', popovers);
+    safely('maps', maps); safely('questions', questions); safely('scores', scores); safely('readings', readings); safely('popovers', popovers);
     safely('copy', copying); safely('checklists', checklists); safely('writing', writing); safely('library', library); safely('notebook', notebook);
     $('#tocbtn').addEventListener('click', function () { toc(!$('#toc').classList.contains('open')); });
     window.addEventListener('hashchange', function () { closePop(); var b = goTo; goTo = null; show(location.hash); if (b) backTo(b); });
@@ -426,7 +553,10 @@
     document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') keepPlace(); });
     window.addEventListener('pagehide', keepPlace);
     window.addEventListener('resize', function () { closePop(); progress(); wideTables(); });
-    document.addEventListener('toggle', wideTables, true);
+    // what was inside a fold had no width until now: tables, and the figures that follow the text (demos.js listens to resize)
+    document.addEventListener('toggle', function (e) { wideTables(); if (e.target.open) window.dispatchEvent(new Event('resize')); }, true);
+    // a link to the place the address already names opens its fold again
+    document.addEventListener('click', function (e) { var a = e.target.closest && e.target.closest('a[href^="#"]'); if (a && a.getAttribute('href') === location.hash && location.hash.length > 1) { e.preventDefault(); show(location.hash); } });
     if ($('#resume')) $('#resume').addEventListener('click', function () { goTo = state.b; });
     var was = state.b; var again = location.hash === '#' + state.at;   // the tab was loaded again in the middle of a chapter
     show(location.hash);

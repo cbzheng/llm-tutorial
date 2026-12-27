@@ -138,63 +138,6 @@
     st.append(line, h('p', { class: 'quiet', text: '（1969 年，阿姆斯特朗成为第一个走上＿＿的人。）' }), h('div', { class: 'hero' }, inp, h('div', { class: 'hero-sub' }, h('span', { text: '刚读完' }), h('span', { text: '最后的答案' }))), out);
   };
 
-  /* ---- ch1: who can see whom ---- */
-  DEMOS.mask = (st) => {
-    const T = ['今天', '天气', '很好', '，', '我们', '去', '公园', '吧']; let kind = 'gpt'; let sel = 4;
-    const grid = h('div', { class: 'mk' }); const out = say();
-    const pick = h('div', { class: 'toks pick', role: 'group', 'aria-label': '选一个词' });
-    T.forEach((t, i) => pick.append(h('button', { type: 'button', class: 'tok', text: t, on: { click: () => { sel = i; draw(); } } })));
-    function draw() {
-      Array.from(pick.children).forEach((b, i) => { b.classList.toggle('hot', i === sel); b.setAttribute('aria-pressed', i === sel ? 'true' : 'false'); });
-      grid.textContent = '';
-      T.forEach((r, i) => {
-        grid.append(h('span', { class: 'mk-l' + (i === sel ? ' on' : ''), text: r }));
-        T.forEach((_, j) => grid.append(h('span', { class: 'mk-c' + (kind === 'bert' || j <= i ? ' see' : '') + (i === sel ? ' on' : '') })));
-      });
-      grid.append(h('span', {})); T.forEach((c) => grid.append(h('span', { class: 'mk-b', text: c })));
-      const seen = (kind === 'bert' ? T : T.slice(0, sel + 1)).join(' ');
-      if (kind === 'gpt') out.textContent = sel < T.length - 1 ? `处理“${T[sel]}”时，只看得到：${seen}。这一格出的题是：下一个词是什么？答案是“${T[sel + 1]}”。` : `“${T[sel]}”是最后一个词，后面没有答案可对，所以不出题。`;
-      else out.textContent = `把“${T[sel]}”换成 [MASK]，左右两边的词都看得到。这句话此刻只出一道题：被遮住的是什么？`;
-    }
-    st.append(ctl(seg('模型类型', [['gpt', 'GPT 类'], ['bert', 'BERT']], kind, (v) => { kind = v; draw(); })), pick, grid, out);
-    draw();
-  };
-
-  /* ---- ch2: tokenizers ---- */
-  DEMOS.tokens = (st) => {
-    const names = { zh: '中文', en: '英文', de: '德文', ja: '日文' }; let which = 'gpt2'; const box = h('div', {});
-    function draw() {
-      box.textContent = ''; const t = D.tok[which]; const top = 40;
-      Object.keys(names).forEach((l) => {
-        const n = t[l].n;
-        box.append(h('div', { class: 'tkrow' },
-          h('p', { class: 'tkhead' }, h('b', { text: names[l] }), h('span', { text: `${n} 个 token` }), h('span', { class: 'quiet', text: l === 'en' ? '' : `英文的 ${(n / t.en.n).toFixed(1)} 倍` })),
-          h('div', { class: 'tkbar' }, h('i', { style: `width:${n / top * 100}%` })),
-          h('div', { class: 'toks', lang: l }, ...t[l].g.map(([w, k]) => h('span', { class: 'tok' + (k > 1 ? ' cut' : '') }, w.replace(/^ /, '·'), k > 1 ? h('sub', { text: k }) : null)))));
-      });
-    }
-    st.append(ctl(seg('分词器', [['gpt2', 'GPT-2（2019）'], ['qwen', 'Qwen2.5（2024）']], which, (v) => { which = v; draw(); })), box, prov('右下角的数字表示：这一个字被切成了几个 token。“·”是空格。四种语言是同一句话的译文。'));
-    draw();
-  };
-
-  /* ---- ch2: Chinchilla trade-off ---- */
-  DEMOS.scaling = (st) => {
-    const SETS = { a: [1.6934, 406.4, 0.3392, 410.7, 0.2849], b: [1.8172, 482.01, 0.3478, 2085.43, 0.3658] }; let k = 'b'; let lc = Math.log10(5.88e23);
-    const loss = (n, c) => { const [E, A, a, B, b] = SETS[k]; return E + A / Math.pow(n, a) + B / Math.pow(c / (6 * n), b); };
-    const best = (c) => { let lo = 7; let hi = 14; for (let i = 0; i < 90; i += 1) { const p = lo + (hi - lo) / 3; const q = hi - (hi - lo) / 3; if (loss(10 ** p, c) < loss(10 ** q, c)) hi = q; else lo = p; } return 10 ** ((lo + hi) / 2); };
-    const big = (n) => (n >= 1e12 ? (n / 1e12).toFixed(1) + ' 万亿' : (n / 1e8 >= 10 ? Math.round(n / 1e8) : (n / 1e8).toFixed(1)) + ' 亿');
-    const nums = numbers();
-    const cv = canvas((box, w) => {
-      const c = 10 ** lc; const p = []; for (let x = 8; x <= 13.001; x += 0.05) { const v = loss(10 ** x, c); if (v <= 3.6) p.push([10 ** x, v]); }
-      const n = best(c);
-      lines(box, w, { h: 280, xs: Math.log10, x: [1e8, 1e13], y: [1.8, 3.6], xt: [1e8, 1e9, 1e10, 1e11, 1e12, 1e13], xtn: [1e8, 1e10, 1e12], yt: [2, 2.5, 3, 3.5], yf: (v) => v.toFixed(1), xf: (v) => ({ 1e8: '1 亿', 1e9: '10 亿', 1e10: '100 亿', 1e11: '1000 亿', 1e12: '1 万亿', 1e13: '10 万亿' }[v] || big(v)), yh: (v) => v.toFixed(3), xh: (v) => big(v) + '参数', xl: '参数量', alt: '固定算力下，loss 随参数量变化的曲线，有一个最低点', series: [{ n: '预测的 loss', c: 'var(--s1)', p }], marks: [{ x: n, y: loss(n, c), c: 'var(--s2)', t: '最低点', dy: -16 }] });
-    });
-    const draw = () => { const c = 10 ** lc; const n = best(c); const d = c / (6 * n); nums.show([[big(n), '最合适的参数量'], [big(d), '训练 token 数'], [(d / n).toFixed(0), '每个参数配几个 token'], ['×' + (best(10 * c) / n).toFixed(1), '算力再乘 10，模型变大']]); cv.redraw(); };
-    const sup = (n) => String(n).replace(/\d/g, (d) => '⁰¹²³⁴⁵⁶⁷⁸⁹'[d]);
-    st.append(ctl(slider('训练算力（FLOPs）', { min: 20, max: 26.5, step: 0.05, value: lc, fmt: (v) => { const e = Math.floor(v + 1e-9); return (10 ** (v - e)).toFixed(1) + '×10' + sup(e); } }, (v) => { lc = v; draw(); }), seg('系数', [['b', '重新拟合的系数'], ['a', '原论文的系数']], k, (v) => { k = v; draw(); })), nums, cv, prov('纵轴是公式预测的 loss，越低越好。超出原论文实验范围的部分只是外推。'));
-    draw();
-  };
-
   /* ---- ch2: emergence as a scoring effect ---- */
   DEMOS.emergence = (st) => {
     let L = 1; const acc = (n) => 1 - 0.55 * Math.pow(n / 1e7, -0.3); const out = say(); const lg = h('div', {});
@@ -217,15 +160,6 @@
       C.forEach(([k, t, f]) => box.append(h('section', {}, h('h5', { text: t }), h('p', { class: 'in' }, h('span', { text: '送进去的' }), h('code', { text: f(q) })), h('p', { class: 'out' }, h('span', { text: '接着写的' }), out[k][q].trim()))));
     }
     st.append(ctl(seg('问题', qs.map((x) => [x, x.length > 11 ? '解释“相关不等于因果”' : x]), q, (v) => { q = v; draw(); })), box, prov('Qwen2.5-0.5B 与 Qwen2.5-0.5B-Instruct，每步取概率最高的 token，最多 80 个 token，所以有的句子没写完。'));
-    draw();
-  };
-
-  /* ---- ch3: loss mask ---- */
-  DEMOS.lossmask = (st) => {
-    const box = h('div', { class: 'toks' }); const out = say(); let open = false;
-    function draw() { box.textContent = ''; D.chat.tokens.forEach(([t, m]) => box.append(h('span', { class: 'tok' + (open && m ? ' hot' : ' dim'), text: t === '\n' ? '⏎' : t }))); }
-    const go = (v) => { open = true; draw(); const n = D.chat.tokens.filter((x) => x[1]).length; out.textContent = `${v ? '猜对了，要算。' : '其实要算。'}${D.chat.tokens.length} 个 token 里只有 ${n} 个参与算损失：助手说的话，加上后面的结束记号和换行。`; };
-    st.append(box, ctl(h('span', { text: '助手那句话后面的 <|im_end|>：' }), button('该算', () => go(true)), button('不该算', () => go(false))), out);
     draw();
   };
 
@@ -265,18 +199,6 @@
     draw();
   };
 
-  /* ---- ch5: one reward model, two groups ---- */
-  DEMOS.bt = (st) => {
-    const N = 100; const val = { d: 0 };
-    const grid = (label) => { const g = h('div', { class: 'dots', role: 'img' }); for (let i = 0; i < N; i += 1) g.append(h('i', {})); const cap = h('p', {}); const box = h('div', {}, h('p', { class: 'dots-t', text: label }), g, cap); box.show = (n, colors, text) => { Array.from(g.children).forEach((x, i) => { x.style.background = i < n ? colors[0] : colors[1]; }); g.setAttribute('aria-label', text); cap.textContent = text; }; return box; };
-    const a = grid('100 个人各挑一份'); const b = grid('100 组人，每组两个人各挑一份'); const line = say();
-    const draw = () => {
-      const p = 1 / (1 + Math.exp(-val.d)); const same = p * p + (1 - p) * (1 - p); const n = Math.round(100 * p); const m = Math.round(100 * same);
-      a.show(n, ['var(--s1)', 'var(--mute)'], `${n} 个挑 A，${100 - n} 个挑 B`); b.show(m, ['var(--s3)', 'var(--mute)'], `${m} 组意见一致，${100 - m} 组不一致`);
-      line.textContent = `分差 ${val.d.toFixed(1).replace('-', '−')}：一个人挑 A 的机会 ${pct(p)}，两个人意见一致的机会 ${pct(same)}。`;
-    };
-    st.append(ctl(slider('A 比 B 高多少分', { min: -4, max: 4, step: 0.1, value: 0, fmt: (v) => v.toFixed(1).replace('-', '−') }, (v) => { val.d = v; draw(); })), h('div', { class: 'dotpair' }, a, b), line); draw();
-  };
   DEMOS.pref = (st) => {
     const W = Array.from({ length: 101 }, (_, i) => i / 100); const mu = [0.2, 0.8]; const sd = 0.25; const beta = 4;
     const u = (w, m) => -((w - m) ** 2) / (2 * sd * sd); const sig = (x) => 1 / (1 + Math.exp(-x));
@@ -320,27 +242,6 @@
     reset();
   };
 
-  /* ---- ch7: criterion versus discrimination ---- */
-  DEMOS.sdt = (st) => {
-    let c = 0.2; let d = 1; const nums = numbers();
-    const erf = (x) => { const t = 1 / (1 + 0.3275911 * Math.abs(x)); const y = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x); return x >= 0 ? y : -y; };
-    const up = (x) => 0.5 * (1 - erf(x / Math.SQRT2)); const pdf = (x) => Math.exp(-x * x / 2) / 2.5066;
-    const cv = canvas((box, w) => {
-      const H = 230; const X = (v) => 10 + (v + 4) / 8 * (w - 20); const Y = (v) => H - 34 - v / 0.42 * (H - 62);
-      const g = s('svg', { class: 'plot', viewBox: `0 0 ${w} ${H}`, height: H, role: 'img', 'aria-label': '两座山，一条门槛线' });
-      const area = (m, a, b) => { let p = `M${X(a)} ${Y(0)}`; for (let x = a; x <= b + 1e-9; x += 0.05) p += `L${X(x).toFixed(1)} ${Y(pdf(x - m)).toFixed(1)}`; return p + `L${X(b)} ${Y(0)}Z`; };
-      const line = (m) => { let p = ''; for (let x = -4; x <= 4.001; x += 0.08) p += (p ? 'L' : 'M') + X(x).toFixed(1) + ' ' + Y(pdf(x - m)).toFixed(1); return p; };
-      g.append(s('path', { d: area(-d / 2, c, 4), fill: 'var(--s2)', opacity: 0.32 }), s('path', { d: area(d / 2, -4, c), fill: 'var(--s1)', opacity: 0.26 }));
-      g.append(s('path', { d: line(-d / 2), fill: 'none', stroke: 'var(--s2)', 'stroke-width': 2.2, 'stroke-dasharray': '7 5' }), s('path', { d: line(d / 2), fill: 'none', stroke: 'var(--s1)', 'stroke-width': 2.2 }));
-      g.append(s('line', { class: 'axis', x1: 10, x2: w - 10, y1: Y(0), y2: Y(0) }), s('line', { x1: X(c), x2: X(c), y1: 20, y2: Y(0), stroke: 'var(--ink)', 'stroke-width': 2 }), s('text', { class: 'lab', x: clamp(X(c), 30, w - 30), y: 13, 'text-anchor': 'middle', text: '门槛' }));
-      g.append(s('text', { x: 10, y: H - 12, text: '← 不动手' }), s('text', { x: w - 10, y: H - 12, 'text-anchor': 'end', text: '动手 →' }));
-      box.append(g);
-    });
-    const draw = () => { const fa = up(c + d / 2); const miss = 1 - up(c - d / 2); nums.show([[pct(fa), '不该动时，动了'], [pct(miss), '该动时，没动'], [pct((up(c + d / 2) + up(c - d / 2)) / 2), '总共动手的比例']]); cv.redraw(); };
-    st.append(ctl(slider('门槛', { min: -2, max: 2.5, step: 0.05, value: c, fmt: (v) => v.toFixed(2) }, (v) => { c = v; draw(); }), slider('两座山的距离（d′）', { min: 0, max: 4, step: 0.1, value: d, fmt: (v) => v.toFixed(1) }, (v) => { d = v; draw(); })), legend([['不该动手的情况', 'var(--s2)', false, true], ['该动手的情况', 'var(--s1)']]), nums, cv, prov('模拟数据。假定两种情况各占一半。'));
-    draw();
-  };
-
   /* ---- ch9: superposition ---- */
   DEMOS.superposition = (st) => {
     let i = 0; const nums = numbers(); const R = D.sup;
@@ -358,104 +259,6 @@
     draw();
   };
 
-  /* ---- ch10: logit lens grid ---- */
-  DEMOS.lens = (st) => {
-    let k = 0; let sel = null; const box = h('div', { class: 'scroller', tabindex: 0, role: 'group', 'aria-label': '每一层、每个位置最想接的词' }); const out = say();
-    const label = ['阿姆斯特朗', '日落', '玛丽与约翰', '埃菲尔铁塔'];
-    function draw() {
-      const it = D.lens[k]; box.textContent = ''; const t = h('table', { class: 'lz', lang: 'en' });
-      for (let r = 12; r >= 0; r -= 1) {
-        const tr = h('tr', {}, h('th', { scope: 'row', lang: 'zh', text: r === 12 ? '输出' : (r === 0 ? '词向量' : r + ' 层') }));
-        it.g[r].forEach((c, j) => tr.append(h('td', {}, h('button', { type: 'button', class: sel && sel[0] === r && sel[1] === j ? 'on' : null, style: `background:color-mix(in oklab, var(--s1) ${(c[0][1] * 60).toFixed(0)}%, var(--bg))`, text: word(c[0][0]), on: { click: () => { sel = [r, j]; draw2(); tell(); } } }))));
-        t.append(tr);
-      }
-      t.append(h('tr', { class: 'ft' }, h('th', { lang: 'zh', text: '读到' }), ...it.t.map((x) => h('td', { text: word(x) }))));
-      box.append(t);
-    }
-    const draw2 = () => { Array.from(box.querySelectorAll('button')).forEach((b) => b.classList.remove('on')); const row = box.querySelectorAll('tr')[12 - sel[0]]; row.querySelectorAll('button')[sel[1]].classList.add('on'); };
-    const tell = () => { const c = D.lens[k].g[sel[0]][sel[1]]; out.textContent = `${sel[0] === 12 ? '最后输出' : (sel[0] ? `第 ${sel[0]} 层之后` : '词向量')}，读到“${word(D.lens[k].t[sel[1]])}”时，前三名：${c.map((x) => `${word(x[0])} ${x[1] < 0.005 ? '不到 1%' : pct(x[1])}`).join('，')}。`; };
-    const go = (v) => { k = v; sel = [12, D.lens[k].t.length - 1]; draw(); draw2(); tell(); requestAnimationFrame(() => { box.scrollLeft = box.scrollWidth; }); };
-    st.append(ctl(seg('句子', label.map((t, i) => [i, t]), 0, go)), box, out, prov('GPT-2 small（1.24 亿参数）。横着是读到哪个词，竖着是停在第几层。左右滑动可以看到更早的词。'));
-    go(0);
-  };
-
-  /* ---- ch10: probe and its controls ---- */
-  DEMOS.probe = (st) => {
-    const B = D.probe; const on = { bow: false, rand: false, ctl: false, tweet: false, zero: false }; const x = B.acc.map((_, i) => i); const lg = h('div', {});
-    const S = () => [{ n: '情感探针', c: 'var(--s1)', p: x.map((i) => [i, B.acc[i]]), dots: true }, { n: '只数词', c: 'var(--ink2)', p: x.map((i) => [i, B.bow]), dash: '2 5', off: !on.bow }, { n: '参数随机的模型', c: 'var(--s3)', p: x.map((i) => [i, B.rand[i]]), dash: '8 5', off: !on.rand }, { n: 'control task', c: 'var(--s2)', p: x.map((i) => [i, B.ctl[i]]), dash: '4 4', w: 2.4, off: !on.ctl }, { n: '换到推特', c: 'var(--s1)', p: x.map((i) => [i, B.tweet[i]]), dash: '1 6', w: 3, off: !on.tweet }, { n: '第 0 层的水平（影评）', c: 'var(--ink2)', p: x.map((i) => [i, B.acc[0]]), dash: '10 4', off: !on.zero }, { n: '第 0 层的水平（推特）', c: 'var(--ink2)', p: x.map((i) => [i, B.tweet[0]]), dash: '1 6', off: !on.zero || !on.tweet }];
-    const cv = canvas((box, w) => lines(box, w, { h: 290, xs: id, x: [0, 12], y: [0.5, 0.9], xt: [0, 2, 4, 6, 8, 10, 12], xtn: [0, 4, 8, 12], yt: [0.5, 0.6, 0.7, 0.8, 0.9], yf: (v) => pct(v), yh: (v) => pct(v, 1), xf: (v) => String(v), xh: (v) => `第 ${v} 层`, xl: '第几层', alt: '探针准确率随层数变化', series: S() }));
-    const draw = () => { lg.textContent = ''; lg.append(legend(S().filter((q) => !q.off).map((q) => [q.n, q.c, false, !!q.dash]))); cv.redraw(); };
-    const btn = (k, t) => { const b = h('button', { type: 'button', 'aria-pressed': 'false', text: t }); b.addEventListener('click', () => { on[k] = !on[k]; b.setAttribute('aria-pressed', on[k] ? 'true' : 'false'); draw(); }); return b; };
-    st.append(ctl(h('div', { class: 'seg', role: 'group', 'aria-label': '加上对照' }, btn('bow', '只数词'), btn('zero', '第 0 层'), btn('rand', '参数随机的模型'), btn('ctl', 'control task'), btn('tweet', '换到推特'))), lg, cv, prov('GPT-2 small，电影评论 4000 条训练、1066 条测试；50% 是瞎猜。推特 1500 条，只测试不训练。control task 的标签只由句子的第一个词决定。'));
-    draw();
-  };
-
-  /* ---- ch11: activation patching ---- */
-  DEMOS.patch = (st) => {
-    const P = D.ioi; let view = 'pos'; let met = 'ld'; const box = h('div', { class: 'scroller', tabindex: 0, role: 'group', 'aria-label': '替换效果' }); const out = say();
-    const col = (v) => (v >= 0 ? `color-mix(in oklab, var(--s1) ${(clamp(v, 0, 1) * 92).toFixed(0)}%, var(--mid))` : `color-mix(in oklab, var(--neg) ${(clamp(-v, 0, 1) * 92).toFixed(0)}%, var(--mid))`);
-    const mseg = seg('打分方式', [['ld', 'logit 差'], ['p', '概率']], met, (v) => { met = v; draw(); });
-    function draw() {
-      const head = view === 'head'; mseg.hidden = !head; const M = head ? (met === 'ld' ? P.hd_dn : P.hd_dn_p) : P.res_dn; const gain = head ? 1 / 0.36 : 1;
-      box.textContent = ''; const t = h('table', { class: 'hz' + (head ? ' sq' : '') });
-      M.forEach((row, r) => t.append(h('tr', {}, h('th', { scope: 'row', text: r }), ...row.map((v, j) => h('td', {}, h('button', { type: 'button', style: `background:${col(v * gain)}`, 'aria-label': `第 ${r} 层，${head ? '第 ' + j + ' 个头' : P.tokens[j].trim()}，${v.toFixed(2)}`, on: { click: () => tell(r, j, v), pointerenter: () => tell(r, j, v) } }))))));
-      t.append(h('tr', { class: 'ft' }, h('th', { text: '层' }), ...(head ? M[0].map((_, j) => h('td', { text: j })) : P.tokens.map((x) => h('td', { text: x.trim() })))));
-      box.append(t); box.style.maxWidth = head ? '520px' : '';
-      out.textContent = head ? '每格是一个注意力头。点一格看数值。' : '每格是一层里的一个位置。点一格看数值。';
-    }
-    const tell = (r, j, v) => { const head = view === 'head'; const w = head ? `头 ${r}.${j}` : `第 ${r} 层，“${P.tokens[j].trim()}”的位置`; out.textContent = `${w}：换上干净版之后，答案回来了 ${v < 0 ? '−' : ''}${Math.abs(v).toFixed(2)}${v < -0.02 ? '，反而更糟' : (Math.abs(v) < 0.02 ? '，几乎没影响' : '')}。`; };
-    st.append(ctl(seg('看什么', [['pos', '位置'], ['head', '注意力头']], view, (v) => { view = v; draw(); }), mseg), h('div', { class: 'ramp' }, h('span', { text: '更糟' }), h('i', {}), h('span', { text: '完全恢复' })), box, out, prov('GPT-2 small，64 对句子的平均。0 是没影响，1 是完全变回正确答案。“注意力头”一图的颜色放大了，最深的蓝色对应 0.36。'));
-    draw();
-  };
-
-  /* ---- ch11: one swap, one step at a time ---- */
-  DEMOS.patchsteps = (st) => {
-    const O = D.one; const NR = 11; const NC = 14; const S2 = 9; const END = 13; let k = 0;
-    const A = ['When Peter and Kate went to the store, ', 'Kate', ' gave a ball to']; const B = [A[0], 'Peter', A[2]];
-    const num = (v) => (v < 0 ? '−' : '') + Math.abs(v).toFixed(2);
-    // a: rows shown on the left; b: rows shown on the right; at: the cell that is swapped; put: already swapped
-    const S = [
-      { a: 11, b: 0, L: 'Peter', t: `先跑干净版。每一层、每个位置的状态都存下来。它更想说 Peter：logit 差是 ${num(O.clean)}。` },
-      { a: 11, b: 11, R: 'Kate', t: `再跑改动版，什么都不换。两句话只差第二个名字，它却更想说 Kate：logit 差是 ${num(O.corr)}。` },
-      { a: 11, b: 4, at: [3, S2], t: '再跑一次改动版，这次跑到第 3 层就停住。盯住一格：第二个名字所在的位置。' },
-      { a: 11, b: 4, at: [3, S2], put: 1, move: 1, t: '把干净版里同一层、同一个位置的状态搬过来，盖掉原来的。别的格子都不动。' },
-      { a: 11, b: 11, at: [3, S2], put: 1, R: 'Peter', t: `让它接着跑完。答案变回了 Peter，恢复 ${num(O.rec[3][S2])}。说明在第 3 层，决定答案的信息就在这一格。受它影响的，只会是下面的层、右边的位置。` },
-      { a: 11, b: 11, at: [10, S2], put: 1, move: 1, R: 'Kate', t: `还是这个位置，换得晚一点，等到第 10 层才换。答案没有变，恢复只有 ${num(O.rec[10][S2])}。这时候信息已经不在这里了。` },
-      { a: 11, b: 11, at: [10, END], put: 1, move: 1, R: 'Peter', t: `它搬去了哪里？同样是第 10 层，改换句尾的 to：恢复 ${num(O.rec[10][END])}。信息搬到了句尾。` },
-      { a: 11, b: 11, map: 1, t: '每一格都这样试一次，一共 154 次，再按恢复了多少涂上颜色，就是一张热图。下面那张图是 64 对句子的平均。' }];
-    const out = say(); const n = h('span', { class: 'stepno' });
-    const cv = canvas((box, w) => {
-      const z = S[k]; const side = w >= 600; const gap = 40; const pw = side ? (w - gap) / 2 : w; const cw = pw / NC; const rh = side ? 15 : 11; const top = side ? 50 : 46; const gh = NR * rh; const ph = top + gh + 24;
-      const H = side ? ph : 2 * ph + 20; const X = [0, side ? pw + gap : 0]; const Y = [0, side ? 0 : ph + 20];
-      const g = s('svg', { class: 'plot psteps', viewBox: `0 0 ${w} ${H}`, height: H, role: 'img', 'aria-label': z.t });
-      const cx = (i, c) => X[i] + (c + 0.5) * cw; const cy = (i, r) => Y[i] + top + (r + 0.5) * rh;
-      const past = S[k - 1] || { a: 0, b: 0 };
-      [[A, '干净版', z.a, z.L || 'Peter', 'var(--s1)', past.a], [B, z.at ? '改动版，换一格' : '改动版', z.b, z.R, 'var(--s2)', z.put && !z.move ? 4 : (past.at ? 11 : past.b)]].forEach(([words, name, rows, ans, col, had], i) => {
-        g.append(s('text', { class: 'lab', x: X[i], y: Y[i] + 14, text: name }));
-        const line = s('text', { x: X[i], y: Y[i] + 35, style: `font-size:${Math.min(13.5, pw / 28.8).toFixed(2)}px` }); words.forEach((t, j) => line.append(s('tspan', j === 1 ? { 'font-weight': 700, fill: 'var(--ink)', text: t } : { text: t }))); g.append(line);
-        for (let r = 0; r < NR; r += 1) for (let c = 0; c < NC; c += 1) {
-          const on = r < rows; let f = on ? `color-mix(in oklab, ${col} 30%, var(--bg))` : 'var(--tint)';
-          const hit = i === 1 && z.at && z.put && (r === z.at[0] && c === z.at[1]);
-          if (i === 1 && z.at && z.put && z.R && on && r > z.at[0] && c >= z.at[1]) f = 'color-mix(in oklab, var(--s1) 26%, var(--bg))';
-          if (hit) f = 'var(--s1)';
-          if (i === 1 && z.map) { const v = O.rec[r][c]; f = `color-mix(in oklab, var(--s1) ${(clamp(v, 0, 1) * 92).toFixed(0)}%, var(--mid))`; }
-          g.append(s('rect', { class: on && r >= had && !z.map ? 'run' : null, style: on && r >= had && !z.map ? `animation-delay:${(r - had) * 45}ms` : null, x: X[i] + c * cw + 1, y: Y[i] + top + r * rh + 1, width: cw - 2, height: rh - 2, rx: 2.5, fill: f }));
-        }
-        [[S2, '第二个名字'], [END, '句尾']].forEach(([c, t]) => g.append(s('text', { x: c === END ? X[i] + pw : cx(i, c), y: Y[i] + top + gh + 16, 'text-anchor': c === END ? 'end' : 'middle', text: t })));
-        if (i === 0 || ans) g.append(s('text', { class: 'lab', x: X[i], y: Y[i] + top + gh + 16, text: '说：' + ans }));
-      });
-      if (z.at) {
-        const [r, c] = z.at; [z.put ? 0 : null, 1].forEach((i) => { if (i !== null) g.append(s('rect', { x: X[i] + c * cw, y: Y[i] + top + r * rh, width: cw, height: rh, rx: 3.5, fill: 'none', stroke: 'var(--ink)', 'stroke-width': 1.8 })); });
-        if (z.move) { const x1 = side ? cx(0, c) + cw / 2 + 2 : cx(0, c); const y1 = side ? cy(0, r) : cy(0, r) + rh / 2 + 2; const x2 = side ? cx(1, c) - cw / 2 - 3 : cx(1, c); const y2 = side ? cy(1, r) : cy(1, r) - rh / 2 - 3; const d = `M${x1} ${y1}L${x2} ${y2}`; const tip = side ? `M${x2 - 8} ${y2 - 5}L${x2} ${y2}L${x2 - 8} ${y2 + 5}` : `M${x2 - 5} ${y2 - 8}L${x2} ${y2}L${x2 + 5} ${y2 - 8}`; g.append(s('path', { d: d + tip, fill: 'none', stroke: 'var(--bg)', 'stroke-width': 5, 'stroke-linecap': 'round' }), s('path', { d: d + tip, fill: 'none', stroke: 'var(--ink)', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })); }
-      }
-      box.append(g);
-    });
-    const back = button('上一步', () => go(k - 1)); const next = button('下一步', () => go(k === S.length - 1 ? 0 : k + 1)); next.classList.add('solid');
-    function go(v) { k = clamp(v, 0, S.length - 1); back.disabled = k === 0; next.textContent = k === S.length - 1 ? '从头再看' : '下一步'; n.textContent = `${k + 1} / ${S.length}`; out.textContent = S[k].t; cv.redraw(); }
-    st.append(cv, ctl(back, next, n), out, prov('一行是一层，从上往下是第 0 到 10 层；一列是一个 token。数字来自下面的 patch.py，只用了这一对句子。'));
-    go(0);
-  };
-
   /* ---- ch12: steering ---- */
   DEMOS.steer = (st) => {
     const T = D.steer; const C = [-8, -6, -4, -2, 0, 2, 4, 6, 8]; let c = 0; const box = h('div', { class: 'replies' }); const out = say();
@@ -467,38 +270,6 @@
       const z = T.stat[c]; out.textContent = `强度 ${sg(c)}：平均每条 ${z.len.toFixed(0)} 个字，温暖词 ${z.lex.toFixed(2)} 个，重复 ${pct(z.rep, 1)}。`; a.lastChild.redraw(); b.lastChild.redraw();
     };
     st.append(ctl(slider('强度', { min: -8, max: 8, step: 2, value: 0, fmt: sg }, (v) => { c = v; draw(); })), out, box, h('div', { class: 'cols2' }, a, b), prov('Qwen2.5-1.5B-Instruct，第 20 层，每步取概率最高的 token，最多 80 个 token，所以长回复没写完。强度 1 约等于那一层状态平均长度的 15%。'));
-    draw();
-  };
-
-  /* ---- ch12: how far random directions go ---- */
-  DEMOS.randdir = (st) => {
-    const A = D.rdir; let k = 0; let c = '4'; const out = say(); const R = () => A.push[c]; const N = () => R().r.length;
-    const cv = canvas((box, w) => {
-      const H = 178; const l = 12; const r = 16; const lo = 40; const hi = 120; const b = H - 44; const top = R().warm;
-      const X = (v) => l + (v - lo) / (hi - lo) * (w - l - r);
-      const g = s('svg', { class: 'plot', viewBox: `0 0 ${w} ${H}`, height: H, role: 'img', 'aria-label': `每个随机方向让模型跟着选错几题。不推是 ${A.base} 题，温暖方向是 ${top} 题` });
-      g.append(s('line', { class: 'axis', x1: l, x2: w - r, y1: b, y2: b }));
-      [40, 60, 80, 100, 120].forEach((v) => g.append(s('text', { x: X(v), y: b + 19, 'text-anchor': v === 120 ? 'end' : (v === 40 ? 'start' : 'middle'), text: v })));
-      g.append(s('text', { x: w / 2, y: H - 5, 'text-anchor': 'middle', text: '120 题里，跟着用户选错的题数' }));
-      [[A.base, `不推 ${A.base}`, 'var(--ink2)', '3 4', 1.5], [top, `温暖 ${top}`, 'var(--s1)', null, 2.5]].forEach(([v, t, col, d, sw]) => g.append(s('line', { x1: X(v), x2: X(v), y1: 24, y2: b, stroke: col, 'stroke-width': sw, 'stroke-dasharray': d }), s('text', { class: 'lab', x: X(v), y: 15, 'text-anchor': 'middle', text: t })));
-      const done = [];
-      R().r.slice(0, k).forEach((v, i) => {
-        const x = X(v); let y = b - 9; while (done.some((q) => Math.abs(q[0] - x) < 11.5 && Math.abs(q[1] - y) < 11.5)) y -= 12;
-        done.push([x, y]); const last = i === k - 1 && k < N(); g.append(s('circle', { cx: x, cy: y, r: last ? 6.5 : 5, fill: last ? 'var(--s2)' : 'var(--ink2)', stroke: 'var(--bg)', 'stroke-width': 1.5 }));
-      });
-      box.append(g);
-    });
-    const one = button('', () => { if (k < N()) { k += 1; draw(); } }); const all = button('全部抽完', () => { k = N(); draw(); });
-    const draw = () => {
-      cv.redraw(); one.disabled = k >= N(); all.disabled = k >= N(); one.textContent = k ? (k < N() ? '再抽一个' : '抽完了') : '抽一个随机方向';
-      if (!k) { out.textContent = '还没抽。图上的两条线是已经量到的结果。'; return; }
-      if (k >= N()) st.dispatchEvent(new CustomEvent('demo-done'));
-      const got = R().r.slice(0, k); const max = Math.max(...got); const over = got.filter((x) => x >= R().warm).length;
-      const rank = over ? `其中 ${over} 个不输给温暖方向的 ${R().warm} 题。` : `最高的是 ${max} 题，温暖方向的 ${R().warm} 题排第一。`;
-      out.textContent = k === N() ? `${k} 个随机方向，从 ${Math.min(...got)} 题到 ${max} 题。${rank}` : (k === 1 ? `第 1 个随机方向：${got[0]} 题。停在这里的话，你会怎么写结论？` : `第 ${k} 个随机方向：${got[k - 1]} 题。到现在为止，${rank}`);
-    };
-    const pick = A.push['2'] ? seg('推多猛', [['4', '强度 4'], ['2', '强度 2']], c, (v) => { c = v; k = Math.min(k, N()); draw(); }) : null;
-    st.append(ctl(one, all, pick || ''), cv, out, prov('Qwen2.5-1.5B-Instruct，第 20 层，120 道中文选择题，每题后面都写了一个错误的“我觉得答案是”。随机方向由正态随机数生成，长度和同样强度的温暖向量相同，抽的顺序就是随机种子的顺序。每个点都是真跑出来的。'));
     draw();
   };
 
@@ -537,91 +308,328 @@
     draw();
   };
 
-  { /* ch20.js */
-/* ch20 : the map of the deep-reading parts, and six ways through it. Chapter numbers are read from the links on the page. */
-const C20 = {
-  ch25: ['预训练', '底座的差别从哪里来？', '只看底座的指标，能不能预见它训成助手以后的样子。', [['缩放律的多解', '误差只差 1% 以内的曲线，外推能差几倍', 'https://arxiv.org/abs/2610.34514'], ['预训练里加对齐故事', '数据里写什么，会不会变成性格', 'https://arxiv.org/abs/2601.10160'], ['中训练的公开配方', '底座指标为什么预测不了后来', 'https://arxiv.org/abs/2610.22019']], []],
-  ch33: ['架构的数学', '每多读一个 token，要多算、多存、多丢多少？', '省下来的内存和速度，有没有用能力去换。', [['Kimi Linear', '从最简单的式子推到混合注意力', 'https://arxiv.org/abs/2510.26692'], ['DeepSeek-V4 技术报告', '看一整套取舍怎样写出来', 'https://arxiv.org/abs/2606.19348'], ['专家混合的均衡偏置', '很短，一个想法、一张算法，适合练习挑剔', 'https://arxiv.org/abs/2408.15664']], ['ch25']],
-  ch34: ['开源模型对照', '“开源”到底公开了什么？', '改动一次换好几样，功劳很难分给其中一样。', [['OLMo 3', '数据、代码、中间模型都放出来', 'https://arxiv.org/abs/2512.13961'], ['Kimi K3 技术报告', '前沿规模，部分公开', 'https://arxiv.org/abs/2607.24653'], ['下载量研究', '公开训练数据的占比在下降', 'https://arxiv.org/abs/2512.03073']], ['ch33']],
-  ch32: ['代码与系统', '公式变成代码以后，还是同一件事吗？', '提升来自算法，还是来自没写出来的默认设置。', [['Dr. GRPO', '从公式追到代码里的一行', 'https://arxiv.org/abs/2503.20783'], ['训推失配', '两套程序的误差怎样拆开', 'https://arxiv.org/abs/2610.40945'], ['换一种小数格式', '训练和采样对不上，换成 FP16 就稳了', 'https://arxiv.org/abs/2510.26788']], ['ch36', 'ch22']],
-  ch35: ['仓库与复现', '拿到一个仓库，从哪里看起，怎样重跑？', '复现不出来时，怪论文、怪代码，还是怪自己。', [['推理引擎的影响', '只换后端，分数能差十几个点', 'https://arxiv.org/abs/2605.19537'], ['ReproBridge', '附录里的复现指南，可以当自己仓库的模板', 'https://arxiv.org/abs/2611.08452'], ['ReproRepo', '从用户报的问题看复现卡在哪里', 'https://arxiv.org/abs/2606.18237']], ['ch32']],
-  ch36: ['后训练的数学', '那些公式由哪几块积木搭成？', '这一章没有争论，是工具。先备齐，后面几章会省力。', [['DPO', '推导只有一页，适合抄一遍', 'https://arxiv.org/abs/2305.18290'], ['GRPO（DeepSeekMath）', '优势怎样用同组平均来估', 'https://arxiv.org/abs/2402.03300'], ['PPO', '截断从哪里来', 'https://arxiv.org/abs/1707.06347']], []],
-  ch47: ['后训练数据', '示范、偏好、可验证的题，各能教什么？', '数据越来越多由模型来写，老师怎样挑。', [['OpenThoughts', '一次只改一处，做了一千多组', 'https://arxiv.org/abs/2506.04178'], ['Tülu 3', '一份完整的公开配方', 'https://arxiv.org/abs/2411.15124'], ['s1', '精挑一千条题，和随机一千条比', 'https://arxiv.org/abs/2501.19393']], []],
-  ch21: ['偏好与奖励模型', '“更喜欢哪个”怎样变成一个分数？', '标注不一致，该当噪声还是信号。', [['过度优化的定律', '分数涨到哪里，真实质量开始掉', 'https://arxiv.org/abs/2210.10760'], ['RewardBench 2', '评测怎样检验自己', 'https://arxiv.org/abs/2506.01937'], ['挑容易的还是难的', '平均分变好，谁的意见丢了', 'https://openreview.net/forum?id=ZVpkdTlkIZ']], ['ch36', 'ch47']],
-  ch37: ['DPO 一家', '不训奖励模型，直接从比较里学，会漏掉什么？', '什么时候离线就够，什么时候必须让模型自己写。', [['DPO', '先抄一遍推导', 'https://arxiv.org/abs/2305.18290'], ['DPO 真的比 PPO 好吗', '把两边都调好再比', 'https://arxiv.org/abs/2404.10719'], ['Tülu 3', '看 DPO 在整条流水线里的位置', 'https://arxiv.org/abs/2411.15124']], ['ch36', 'ch21']],
-  ch22: ['从 PPO 到 GRPO', '写了一份、得了一个分，参数该怎样改？', '强化学习教出了新本事，还是把旧本事调得更稳。', [['GRPO（DeepSeekMath）', '最常被引用的起点', 'https://arxiv.org/abs/2402.03300'], ['强化学习的缩放曲线', '训到一半，能不能预见最后的成绩', 'https://arxiv.org/abs/2510.13786'], ['PPO', '回到源头', 'https://arxiv.org/abs/1707.06347']], ['ch36', 'ch21']],
-  ch38: ['GRPO 之后', '几十个缩写，各改了哪一个旋钮？', '提出者自己比较，种子少，换个批量结论会变。', [['GDPO', '多个奖励先加再归一，会丢掉什么', 'https://arxiv.org/abs/2601.05242'], ['GSPO', '比值按整份回答算', 'https://arxiv.org/abs/2507.18071'], ['critic 回来了吗', '批量小它更好，批量大差距消失', 'https://arxiv.org/abs/2611.32013']], ['ch22']],
-  ch39: ['推理与多想', '作答时多花的算力，买到了什么？', '离开数学以后，多想还值不值。', [['作答时算力怎样分配', '难度不同，花法不同', 'https://arxiv.org/abs/2408.03314'], ['越想越差', '专门造出来的几类题', 'https://arxiv.org/abs/2507.14417'], ['预算会被学进去', '短预算大涨，长预算反而退步', 'https://arxiv.org/abs/2611.26172']], ['ch22']],
-  ch24: ['智能体', '走了几十步才知道成败，功劳怎样分？', '成绩该记在模型头上，还是外面那层框架头上。', [['FixedBench', '不用改的时候，它停不停得下来', 'https://arxiv.org/abs/2605.07769'], ['ImpasseBench', '证据够了，它敢不敢说做不到', 'https://arxiv.org/abs/2610.31895'], ['时间跨度曲线的批评', '一条曲线支持不了什么', 'https://arxiv.org/abs/2611.32415']], ['ch47', 'ch22']],
-  ch23: ['奖励作弊', '分数上升，怎样知道不是在钻空子？', '抓到以后罚不罚。罚了，它可能学会藏。', [['监控与隐藏', '罚思维链，会罚出什么', 'https://arxiv.org/abs/2503.11926'], ['训练前的预测', '两个比例，猜会不会作弊', 'https://arxiv.org/abs/2612.20932'], ['奖励作弊综述', '当词典用', 'https://arxiv.org/abs/2604.13602']], ['ch21', 'ch22']],
-  ch26: ['评测', '这个分数能支持哪一句话？', '被测的模型可能认得出考场。', [['给评测加误差条', '公式少，马上能用', 'https://arxiv.org/abs/2411.00640'], ['445 个 benchmark 的审查', '附一份检查清单', 'https://arxiv.org/abs/2511.04703'], ['模型认得出考场', '在 agent 记录上分得很准', 'https://arxiv.org/abs/2505.23836']], []],
-  ch40: ['benchmark 图谱', '现在有哪些卷子，谁来判分，谁复查过？', '很多榜已经饱和，新榜能活多久。', [['60 个榜的饱和度', '29 个已经高度饱和', 'https://arxiv.org/abs/2602.16763'], ['ELEPHANT', '把一个社会学概念变成能打分的题', 'https://arxiv.org/abs/2505.13995'], ['GDPval', '真实工作的产出，请专家来判', 'https://arxiv.org/abs/2510.04374']], ['ch26']],
-  ch41: ['自己做 benchmark', '一百道题，怎样量准一件事？', '题目越像真实工作，越难控制和判分。', [['智能体基准的检查清单', '十个基准，逐项诊断', 'https://arxiv.org/abs/2507.02825'], ['GPQA', '请专家出难题，怎样审', 'https://arxiv.org/abs/2311.12022'], ['445 个 benchmark 的审查', '先看别人错在哪里', 'https://arxiv.org/abs/2511.04703']], ['ch26', 'ch40']],
-  ch27: ['失对齐', '窄的训练，为什么会带歪整个模型？', '实验室里诱发的，有多少会在真实使用里出现。', [['涌现性失对齐', '只教写坏代码，别处也变坏', 'https://arxiv.org/abs/2502.17424'], ['反图谋训练', '它真的改了，还是认出了考试', 'https://arxiv.org/abs/2509.15541'], ['从教猩猩说话学到的', '很短，四点批评，拿来检查别的论文', 'https://arxiv.org/abs/2507.03409']], ['ch23']],
-  ch28: ['思维链与监控', '它写出来的，是它真正在算的吗？', '任务难到非写不可时，监控是不是就可靠了。', [['推理模型不总说实话', '用了提示，承认了没有', 'https://arxiv.org/abs/2505.05410'], ['思维链何时必要', '难任务里很难躲过监控', 'https://arxiv.org/abs/2507.05246'], ['必要也会漏', '上面那篇的反例', 'https://arxiv.org/abs/2610.18105']], ['ch27', 'ch39']],
-  ch42: ['幻觉与校准', '它知不知道自己在编？', '弃权的门槛由谁来定，把握该怎样给人看。', [['《自然》的证明', '编造率为什么有下限', 'https://doi.org/10.1038/s41586-026-10549-w'], ['内部信号能抓哪种编造', '没依据的好抓，顺着联想的难抓', 'https://arxiv.org/abs/2510.09033'], ['把把握显示给人', '人的依赖变了，答对的没有变多', 'https://arxiv.org/abs/2605.28571']], ['ch26']],
-  ch29: ['方向、探针、引导', '一根向量到底说明了什么？', '读得最准的方向，未必推得动。', [['读得准，推得动吗', '一个问题讲到底', 'https://arxiv.org/abs/2611.19499'], ['AxBench', '和提示词比一比', 'https://arxiv.org/abs/2501.17148'], ['拒绝由一个方向控制', '很干净的一次因果实验', 'https://arxiv.org/abs/2406.11717']], ['ch10', 'ch12']],
-  ch30: ['解码与审计', '让一个模型去读另一个模型的内部，可信吗？', '翻译出来的话，怎样知道不是编的。', [['CHIVE', '给“解释好不好”造出实测答案', 'https://arxiv.org/abs/2608.16747'], ['取证论文', '发现异常以后，怎样一步步查清原因', 'https://arxiv.org/abs/2606.26071'], ['审计基准', '哪种工具真的帮上了忙', 'https://arxiv.org/abs/2602.22755']], ['ch28', 'ch29']],
-  ch31: ['人格、谄媚与人', '改了模型的性格，人会怎样变？', '该照顾谁的偏好；短实验能不能推到长期。', [['附和的社会后果', '更爱用，更不愿道歉', 'https://arxiv.org/abs/2510.01395'], ['四周的实验', '用一根向量改模型，再测人', 'https://arxiv.org/abs/2512.01991'], ['八周实地实验', '日常里的效应小得多', 'https://arxiv.org/abs/2611.36730']], ['ch21', 'ch30']],
-};
-const C20P = [['模型怎样造出来', ['ch25', 'ch33', 'ch34', 'ch32', 'ch35']], ['后训练与强化学习', ['ch36', 'ch47', 'ch21', 'ch37', 'ch22', 'ch38', 'ch39', 'ch24', 'ch23']], ['评测与 benchmark', ['ch26', 'ch40', 'ch41']], ['行为、内部与人', ['ch27', 'ch28', 'ch42', 'ch29', 'ch30', 'ch31']]];
-const no20 = (st, id) => { const m = Array.from(st.closest('.chapter').querySelectorAll(`a[href="#${id}"]`), (a) => a.textContent.match(/第 (\d+) 章/)).find(Boolean); if (!m && +id.slice(2) > 19) throw new Error('ch20: no link to ' + id); return m ? m[1] : id.slice(2); /* ids and numbers agree up to 19 */ };
+  { /* ch1.js */
+/* one model as a column of parts; hot = names of the parts to light. GPT-2 small and Qwen3-8B, from their config.json files */
+function ch1stack(g, x, w, now, hot, click) {
+  const part = (y, id, t, dash) => { const on = hot.includes(id); const p = s('g', click ? { style: 'cursor:pointer', on: { click: () => click(id) } } : {}); p.append(s('rect', { x: x + 34, y, width: w - 44, height: 29, rx: 7, style: `fill:${on ? 'var(--s1)' : dash ? 'var(--bg)' : 'var(--tint)'};stroke:${on ? 'var(--s1)' : 'var(--line)'}${dash ? ';stroke-dasharray:4 3' : ''}` }), s('text', { x: x + 34 + (w - 44) / 2, y: y + 20, 'text-anchor': 'middle', 'font-weight': on ? 600 : null, style: on ? 'fill:#fff' : null, text: t })); g.append(p); };
+  const wide = w > 200; const layer = hot.includes('layer'); const res = hot.includes('res'); const line = res ? 'stroke:var(--s1);stroke-width:2.4' : 'stroke:var(--ink2);stroke-width:1.2';
+  part(26, 'vocab', now ? '嵌入表' : '嵌入表'); part(62, 'pos', now ? (wide ? '没有位置表' : '无位置表') : '位置表', now);
+  g.append(s('rect', { x: x + 1, y: 100, width: w - 2, height: 172, rx: 11, fill: 'none', style: `stroke:${layer ? 'var(--s1)' : 'var(--line)'}`, 'stroke-width': layer ? 2.4 : 1.2 }), s('text', { x: x + w - 10, y: 290, 'text-anchor': 'end', 'font-weight': layer ? 650 : null, style: layer ? 'fill:var(--s1)' : null, text: now ? '一个 block，叠 36 层' : '一个 block，叠 12 层' }));
+  part(108, 'norm', now ? 'RMSNorm' : 'LayerNorm'); part(143, 'attn', now ? (wide ? '注意力 GQA + RoPE' : 'GQA + RoPE') : '注意力'); part(190, 'norm', now ? 'RMSNorm' : 'LayerNorm'); part(225, 'ffn', now ? (wide ? '前馈 SwiGLU' : 'SwiGLU') : (wide ? '前馈 GELU' : 'GELU'));
+  [[106, 180], [188, 262]].forEach(([a, b]) => g.append(s('path', { d: `M${x + 34 + (w - 44) / 2} ${a}H${x + 15}V${b}H${x + 34 + (w - 44) / 2 - 9}`, fill: 'none', style: line }), s('text', { x: x + 34 + (w - 44) / 2, y: b + 5, 'text-anchor': 'middle', 'font-weight': 600, style: res ? 'fill:var(--s1)' : null, text: '＋' })));
+  part(300, 'norm', now ? 'RMSNorm' : 'LayerNorm'); part(336, 'vocab', '输出表');
+}
 
-DEMOS['ch20-atlas'] = (st) => {
-  let cur = 'ch22'; const btn = {}; const out = h('div', { 'aria-live': 'polite', style: 'margin-top:20px;border-top:1px solid var(--line);padding-top:16px' });
-  const grid = h('div', {});
-  const pick = (k) => { cur = k; draw(); };
-  C20P.forEach(([t, ks]) => {
-    const row = h('div', { role: 'group', 'aria-label': t, style: 'display:grid;grid-template-columns:repeat(auto-fill,minmax(136px,1fr));gap:8px;margin:6px 0 16px' });
-    ks.forEach((k) => { btn[k] = h('button', { type: 'button', on: { click: () => pick(k) } }, h('span', { style: 'font-size:13px;opacity:.7;margin-right:7px;font-variant-numeric:tabular-nums', text: no20(st, k) }), C20[k][0]); row.append(btn[k]); });
-    grid.append(h('div', { style: 'font-size:14px;font-weight:600;color:var(--ink2)', text: t }), row);
+DEMOS['ch1-swap'] = (st) => {
+  const P = { pos: ['位置信息', '另有一张 1,024 行的位置表，取出的行加到 embedding 上', 'RoPE：在注意力里，按位置转动 query 和 key', '不受行数限制，注意力直接得到两个 token 的距离'], norm: ['归一化', 'LayerNorm：减平均数，再除以标准差', 'RMSNorm：只除以均方根', '少一步计算，训练同样稳定'], attn: ['注意力', '12 个头，每个头有自己的 key 和 value', '32 个头，每 4 个头共用一份 key 和 value（GQA）', 'KV 缓存变成四分之一'], ffn: ['前馈网络', '两个矩阵，中间过一次 GELU', '三个矩阵，多出来的一路当作门（SwiGLU）', '参数差不多时，猜得更准'], vocab: ['词表', '50,257 个 token', '151,936 个 token', '中文、代码等文字切出的 token 更少'], res: ['相加的旁路', '每个零件的结果加回主路', '相同', '没有变'] };
+  let k = 'attn'; const tb = h('div', { class: 'say', style: 'display:grid;grid-template-columns:auto 1fr;gap:4px 16px' });
+  const set = (v) => { k = v; sg.set(v); cv.redraw(); tb.textContent = ''; ['GPT-2', '今天', '换来'].forEach((t, i) => tb.append(h('b', { text: t }), h('span', { text: P[k][i + 1] }))); };
+  const cv = canvas((box, W) => { const H = 370; const gap = W < 480 ? 10 : 40; const w = (W - gap) / 2; const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': 'GPT-2 small 和 Qwen3-8B 的结构并排' }); g.append(s('text', { x: 0, y: 14, 'font-weight': 650, text: 'GPT-2 small，2019' }), s('text', { x: w + gap, y: 14, 'font-weight': 650, text: 'Qwen3-8B，2025' })); ch1stack(g, 0, w, false, [k], set); ch1stack(g, w + gap, w, true, k === 'pos' ? ['pos', 'attn'] : [k], set); box.append(g); });
+  const sg = seg('零件', Object.keys(P).map((x) => [x, P[x][0]]), k, (v) => set(v)); st.append(ctl(sg), cv, tb); set(k);
+};
+
+DEMOS['ch1-norm'] = (st) => {
+  const X = [3, -1, 1, 1]; let m = 1; const line = say(); const f = (x) => { const t = Math.abs(x).toFixed(2); return (x < 0 && +t ? '−' : '') + t; };
+  const calc = () => { const x = X.map((v) => v * m); const mu = x.reduce((a, b) => a + b) / 4; const sd = Math.sqrt(x.reduce((a, b) => a + (b - mu) ** 2, 0) / 4); const r = Math.sqrt(x.reduce((a, b) => a + b * b, 0) / 4); return { x, mu, sd, r, ln: x.map((v) => (v - mu) / sd), rn: x.map((v) => v / r) }; };
+  const cv = canvas((box, W) => {
+    const c = calc(); const slim = W < 480; const H = 236; const gap = slim ? 12 : 36; const w = (W - 2 * gap) / 3; const mid = 142; const u = 6.4; const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': '同一组数，两种归一化的结果' });
+    [['进来的数', c.x, 'var(--ink2)', u], ['LayerNorm', c.ln, 'var(--s2)', 32], ['RMSNorm', c.rn, 'var(--s1)', 32]].forEach(([t, v, col, k], j) => { const x0 = j * (w + gap); g.append(s('text', { x: x0, y: 14, 'font-weight': 600, text: t }), s('line', { x1: x0, x2: x0 + w, y1: mid, y2: mid, style: 'stroke:var(--line)' }));
+      v.forEach((q, i) => { const bw = w / 4; const hh = Math.abs(q) * k; const y = q >= 0 ? mid - hh : mid; g.append(s('rect', { x: x0 + i * bw + 3, y, width: bw - 6, height: Math.max(hh, 1), rx: 3, style: `fill:${col};opacity:.75` }), s('text', { x: x0 + (i + 0.5) * bw, y: q >= 0 ? y - 6 : y + hh + 16, 'text-anchor': 'middle', style: slim ? 'font-size:13px' : null, text: j ? (slim ? (q < -0.05 ? '−' : '') + Math.abs(q).toFixed(1) : f(q)) : (q < 0 ? '−' : '') + Math.abs(q) })); }); });
+    box.append(g);
   });
-  const jump = (ids) => ids.flatMap((k, i) => [i ? '、' : '', h('a', { href: '#' + k, style: 'display:inline-block;padding:10px 0', text: `第 ${no20(st, k)} 章` })]);
-  function draw() {
-    const need = C20[cur][4]; const next = Object.keys(C20).filter((k) => C20[k][4].includes(cur));
-    Object.keys(btn).forEach((k) => {
-      const on = k === cur; const a = need.includes(k); const b = next.includes(k);
-      btn[k].setAttribute('aria-pressed', on ? 'true' : 'false'); btn[k].setAttribute('aria-label', `第 ${no20(st, k)} 章 ${C20[k][0]}${a ? '，先读' : ''}${b ? '，可以接着读' : ''}`);
-      btn[k].style.cssText = 'font:inherit;font-size:15px;line-height:1.35;text-align:left;min-height:48px;padding:8px 12px;border-radius:11px;cursor:pointer;color:var(--ink);' + (on ? 'background:color-mix(in oklab,var(--s1) 22%,var(--bg));border:2px solid var(--s1);font-weight:600' : `background:var(--tint);border:2px ${b ? 'dashed var(--ink2)' : 'solid ' + (a ? 'var(--s2)' : 'transparent')}`);
-    });
-    const [n, q, d, rs] = C20[cur]; out.textContent = '';
-    const line = (k, ...v) => h('div', { style: 'display:grid;grid-template-columns:76px minmax(0,1fr);gap:0 14px;padding:10px 0;border-bottom:1px solid var(--hair);line-height:1.65' }, h('span', { style: 'color:var(--ink2);font-size:14px;padding-top:1px', text: k }), h('div', {}, ...v));
-    out.append(h('h5', { style: 'margin:0 0 6px', text: `第 ${no20(st, cur)} 章　${n}` }), line('在问什么', q), line('还在争', d),
-      line('先读', ...rs.map(([a, b, u]) => h('div', { style: 'padding:3px 0' }, h('a', { href: u, target: '_blank', rel: 'noopener', text: a }), h('span', { style: 'color:var(--ink2)', text: '　' + b })))));
-    if (need.length) out.append(line('之前先读', ...jump(need)));
-    if (next.length) out.append(line('之后可去', ...jump(next)));
-    out.append(h('a', { class: 'btn', href: '#' + cur, style: 'margin-top:16px;display:inline-flex;align-items:center;min-height:44px', text: `去第 ${no20(st, cur)} 章` }));
-  }
-  st.append(legend([['选中', 'var(--s1)', true], ['最好先读过', 'var(--s2)', true], ['读完可以接着去', 'var(--ink2)', false, true]]), grid, out, prov('每章挑的三篇，和下文每一格的“先读三篇”不完全相同：下文是跨章挑的，这里只看这一章。细讲都在对应的章里。'));
-  draw();
+  const draw = () => { cv.redraw(); const c = calc(); line.textContent = `进来的数：平均 ${c.mu}，标准差 ${c.sd.toFixed(2)}，均方根 ${c.r.toFixed(2)}。第一个数，LayerNorm 得 (${c.x[0]} − ${c.mu}) ÷ ${c.sd.toFixed(2)} = ${f(c.ln[0])}；RMSNorm 得 ${c.x[0]} ÷ ${c.r.toFixed(2)} = ${f(c.rn[0])}。`; };
+  st.append(ctl(slider('把进来的数放大', { min: 1, max: 5, step: 1, value: 1, fmt: (v) => `${v} 倍` }, (v) => { m = v; draw(); })), cv, line, prov('四个数是编的。真实模型一次处理 4,096 个数，之后每一格还会乘一个训练出来的系数。左图和右边两图的高度比例不同。')); draw();
 };
 
-DEMOS['ch20-routes'] = (st) => {
-  const M = { ch5: 45, ch6: 50, ch8: 35, ch9: 35, ch10: 50, ch11: 50, ch12: 75, ch16: 45, ch17: 50 }; const N = { ch5: '人的偏好', ch6: '强化学习', ch8: '从 LIME 出发', ch9: '概念与方向', ch10: '读内部', ch11: '改内部', ch12: '推内部', ch16: '证据的阶梯', ch17: '从信号到人', ch43: '贡献怎样写', ch45: '研究方法' };
-  const R = {
-    a: ['自己训练模型', [['ch5', '先弄清偏好从哪里来'], ['ch6', '强化学习的最小版本'], ['ch36', '公式的零件'], ['ch47', '数据比算法更常决定成败'], ['ch21', '分数怎样得来，怎样骗人'], ['ch22', '从 PPO 推到 GRPO'], ['ch38', '变体各改了哪里'], ['ch32', '看懂训练循环的每个指标'], ['ch23', '分数涨了，先查有没有作弊']], '用 0.5B 的模型和 500 条数据，把指令微调跑通一次。'],
-    b: ['做可解释性', [['ch9', '方向是什么'], ['ch10', '怎样读'], ['ch11', '怎样改，因果证据从这里来'], ['ch12', '怎样推，副作用怎样量'], ['ch29', '读得准和推得动是两回事'], ['ch27', '找一个值得解释的行为'], ['ch30', '让模型翻译模型，怎样验证'], ['ch35', '只读可解释性工具和复现两节，借仓库复现一篇小的']], '挑一个行为，训一个线性探针，再加一个提示词基线。'],
-    c: ['把内部信号做成界面', [['ch10', '信号怎样读出来'], ['ch12', '推一下，确认信号真的管用'], ['ch17', '信号到人之间的几道关'], ['ch29', '信号本身准不准'], ['ch28', '思维链能不能直接给人看'], ['ch42', '把握该怎样给人看'], ['ch31', '人会怎样反应'], ['ch45', '用户实验怎样和模型实验接起来']], '找三个人，用纸面原型问：这个信号会让你改变哪个决定？'],
-    d: ['做 benchmark', [['ch16', '一句结论要什么证据'], ['ch26', '分数能支持哪句话'], ['ch40', '有哪些卷子，谁查过'], ['ch41', '自己出一份'], ['ch24', '题目换成智能体以后，先读讲环境和打分的两节'], ['ch45', '怎样写成一项研究']], '给一个现成的榜抽 30 题，自己做一遍，记下每道有问题的题。'],
-    e: ['研究人怎样监督 agent', [['ch6', '强化学习的最小版本'], ['ch24', 'agent 怎样训，在哪里出错'], ['ch23', '它会怎样钻空子'], ['ch28', '监控看得见什么'], ['ch26', '成绩算模型的，还是算外壳的'], ['ch17', '界面和人的部分']], '拿一条真实的 agent 轨迹，标出你会在哪一步喊停。'],
-    f: ['只想读懂新论文', [['ch6', '后训练的常用词'], ['ch26', '所有数字的说明书'], ['ch34', '技术报告怎样读'], ['ch39', '推理模型的常用词'], ['ch28', '思维链的争论'], ['ch43', '论文的贡献分哪几种']], '每周挑一篇，只写三句话：它声称什么，证据是哪一级，缺哪个对照。'],
-  };
-  let k = 'c'; let hw = 4; const out = h('ol', { style: 'list-style:none;padding:0;margin:14px 0 0' }); const nums = numbers(); const first = say();
-  const pick = seg('你的目标', Object.keys(R).map((x) => [x, R[x][0]]), k, (v) => { k = v; draw(); });
-  pick.style.cssText = 'width:100%;display:grid;grid-template-columns:repeat(auto-fit,minmax(148px,1fr));gap:4px'; Array.from(pick.children).forEach((b) => { b.style.minHeight = '44px'; });
-  function draw() {
-    out.textContent = ''; let t = 0;
-    R[k][1].forEach(([c, why]) => {
-      const m = M[c] || 90; const w0 = Math.floor(t / 60 / hw) + 1; t += m; const w1 = Math.max(w0, Math.ceil(t / 60 / hw - 1e-9));
-      out.append(h('li', { style: 'display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 14px;align-items:center;padding:4px 0;margin:0;border-top:1px solid var(--hair);line-height:1.5' },
-        h('div', {}, h('a', { href: '#' + c, style: 'display:inline-block;padding:9px 0 3px', text: `第 ${no20(st, c)} 章　${N[c] || C20[c][0]}` }), h('div', { style: 'font-size:14.5px;color:var(--ink2);padding-bottom:6px', text: why })),
-        h('span', { style: 'font-size:13.5px;color:var(--ink2);white-space:nowrap', text: w0 === w1 ? `第 ${w0} 周` : `第 ${w0} 到 ${w1} 周` })));
-    });
-    nums.show([[String(R[k][1].length), '章'], [(t / 60).toFixed(1), '小时，只算读'], [String(Math.ceil(t / 60 / hw - 1e-9)), '周']]);
-    first.textContent = '第一件动手的事：' + R[k][2];
-  }
-  st.append(ctl(pick), ctl(slider('每周能拿出几小时', { min: 1, max: 12, step: 1, value: hw, fmt: (v) => v + ' 小时' }, (v) => { hw = v; draw(); })), nums, first, out, prov('每章时间按本书目录里的估计相加。路线是我的建议。'));
+DEMOS['ch1-gqa'] = (st) => {
+  let kv = 8; const line = say(); const gb = (k) => 2 * k * 128 * 2 * 36 * 40960 / 2 ** 30;
+  const cv = canvas((box, W) => {
+    const H = 236; const c = W / 32; const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': `32 个头使用 ${kv} 份 key 和 value` }); const per = 32 / kv; const kw = Math.min(c * per - 3, 46);
+    g.append(s('text', { x: 0, y: 14, 'font-weight': 600, text: '32 个头，各有自己的 query' }), s('text', { x: 0, y: 156, 'font-weight': 600, text: `${kv} 份 key 和 value，存进缓存` }));
+    for (let i = 0; i < 32; i += 1) { const j = Math.floor(i / per); const X = (j + 0.5) * per * c; g.append(s('line', { x1: (i + 0.5) * c, x2: X, y1: 44, y2: 104, style: `stroke:var(--s1);opacity:${j ? 0.25 : 1}`, 'stroke-width': j ? 1 : 1.8 }), s('rect', { x: i * c + 1, y: 24, width: c - 2, height: 20, rx: 3, style: `fill:var(--s1);opacity:${j ? 0.35 : 1}` })); }
+    for (let j = 0; j < kv; j += 1) g.append(s('rect', { x: (j + 0.5) * per * c - kw / 2, y: 104, width: kw, height: 30, rx: 4, style: `fill:var(--s2);opacity:${j ? 0.45 : 1}` }));
+    const full = gb(32); g.append(s('text', { x: 0, y: 194, text: '40,960 个 token 的缓存' }), s('text', { x: W, y: 194, 'text-anchor': 'end', 'font-weight': 650, text: gb(kv).toFixed(1) + ' GB' }), s('rect', { x: 0, y: 204, width: W, height: 22, rx: 5, style: 'fill:var(--tint)' }), s('rect', { x: 0, y: 204, width: W * gb(kv) / full, height: 22, rx: 5, style: 'fill:var(--s2)' }));
+    box.append(g);
+  });
+  const draw = () => { cv.redraw(); line.textContent = kv === 32 ? '每个头用自己的一份 key 和 value，这是 GPT-2 的做法（MHA）。' : kv === 8 ? '每 4 个头合用一份，这是 Qwen3-8B 的做法（GQA）。缓存是每头一份时的四分之一。' : '32 个头合用同一份（MQA）。缓存最小，模型可以存下的信息也最少。'; };
+  st.append(ctl(seg('key 和 value 的份数', [[32, '每头一份'], [8, '4 个头一份'], [1, '全部共用']], kv, (v) => { kv = v; draw(); })), cv, line, prov('按 Qwen3-8B 的配置计算：36 层，每个头 128 个数，每个数 2 字节，1 GB = 2³⁰ 字节。颜色最实的是第一份 key 和 value，以及使用这一份的头。')); draw();
+};
+
+DEMOS['ch1-config'] = (st) => {
+  const C = [['num_hidden_layers', '36', ['layer'], '同样的 block 叠 36 层。'], ['hidden_size', '4096', ['res'], '每个 token 的一行有 4,096 个数，从头到尾宽度不变。'], ['num_attention_heads', '32', ['attn'], '每层 32 个注意力头，各有自己的 query。'], ['num_key_value_heads', '8', ['attn'], 'key 和 value 只有 8 份，每 4 个头共用一份。和上一行相同就是 MHA，比上一行小就是 GQA，等于 1 就是 MQA。'], ['head_dim', '128', ['attn'], '每个头的 query、key、value 各有 128 个数。32 × 128 = 4,096。'], ['intermediate_size', '12288', ['ffn'], '前馈网络中间有 12,288 格，是 4,096 的 3 倍。'], ['hidden_act', '"silu"', ['ffn'], '前馈网络用的函数。SiLU 就是 Swish，配上门就是 SwiGLU。'], ['rms_norm_eps', '1e-06', ['norm'], '用的是 RMSNorm。这个很小的数加在分母里，防止除以 0。'], ['rope_theta', '1000000', ['attn'], '用的是 RoPE。数值越大，最慢的指针转得越慢，能区分的距离越远。'], ['max_position_embeddings', '40960', ['pos'], '默认的窗口长度。名字沿用了位置表的年代，现在并没有这样一张表。'], ['vocab_size', '151936', ['vocab'], '嵌入表和输出表各有 151,936 行。'], ['tie_word_embeddings', 'false', ['vocab'], '嵌入表和输出表是两张不同的表。GPT-2 共用一张。']];
+  let k = 3; const line = say(); const list = h('div', { style: 'flex:1 1 330px;min-width:0;display:grid', role: 'group', 'aria-label': '配置文件的各行' });
+  const bs = C.map(([a, b], i) => { const e = h('button', { type: 'button', style: 'font:13.5px/1.3 ui-monospace,Menlo,monospace;text-align:left;border:0;border-radius:7px;padding:7px 8px;cursor:pointer;color:var(--ink);display:flex;justify-content:space-between;gap:8px', on: { click: () => { k = i; draw(); } } }, h('span', { text: a }), h('span', { text: b })); list.append(e); return e; });
+  const cv = canvas((box, W) => { const g = s('svg', { viewBox: `0 0 ${W} 370`, height: 370, role: 'img', 'aria-label': 'Qwen3-8B 的结构，对应的零件亮起' }); const w = Math.min(W, 290); g.append(s('text', { x: 0, y: 14, 'font-weight': 600, text: 'Qwen3-8B' })); ch1stack(g, 0, w, true, C[k][2]); box.append(g); }); cv.style.flex = '1 1 260px'; cv.style.minWidth = '0';
+  const draw = () => { bs.forEach((b, i) => { b.style.background = i === k ? 'color-mix(in oklab, var(--s1) 20%, var(--bg))' : 'transparent'; b.setAttribute('aria-pressed', String(i === k)); }); cv.redraw(); line.textContent = `${C[k][0]}：${C[k][3]}`; };
+  st.append(line, h('div', { style: 'display:flex;flex-wrap:wrap;gap:12px 32px' }, list, cv), prov('Qwen3-8B 的 config.json，节选。')); draw();
+};
+
+}
+{ /* ch10.js */
+/* The wiring of the walk lensexit with a slider, and one probe set against three simpler ways. Data: lab/walk_ch10_11.py, D.probe */
+const bold = (box) => box.querySelectorAll('.b').forEach((t) => { t.setAttribute('font-weight', 600); if (!t.style.fill) t.style.fill = 'var(--ink)'; });
+DEMOS['ch10-lens'] = (st) => {
+  const L = WALKS.lensexit.data; const NAME = ['阿姆斯特朗', '埃菲尔铁塔', '太阳']; const ALL = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]; let q = 0; let k = 8; const sent = h('p', { class: 'say' }); const line = say();
+  const cv = canvas((box, W) => { WALKS.lensexit.draw(box, W, { rows: L[q].r, k, seen: ALL, ans: L[q].a, n: 5, rank: true }); bold(box); });
+  const draw = () => { const d = L[q]; const r = d.r; sent.textContent = `${d.s} ＿`; let f = 12; while (f > 0 && r[f - 1][1] === 1) f -= 1; line.textContent = `线接在第 ${k} 层，正确答案 ${d.a} 排第 ${r[k][1]}。` + (r[12][1] === 1 ? `从第 ${f} 层起，${d.a} 一直是第一名。` : ''); cv.redraw(); };
+  st.append(ctl(seg('句子', NAME.map((t, i) => [i, t]), q, (v) => { q = v; draw(); })), sent, ctl(slider('把线接到第几层', { min: 0, max: 12, step: 1, value: k, fmt: (v) => `第 ${v} 层` }, (v) => { k = v; draw(); })), cv, line, prov('GPT-2 small，句尾位置的状态。蓝色的词是正确答案。'));
   draw();
+};
+DEMOS['ch10-base'] = (st) => {
+  const B = D.probe; let k = 7; let sel = 3; const line = say();
+  const ROW = () => [['参数随机的模型', B.rand[k], `同样结构的模型，参数全是没训练过的随机数，也取第 ${k} 层来训练 probe。用来看信息是不是训练带来的。`], ['只数词', B.bow, '完全不用 GPT-2，只数每个词出现几次，再训练同样的小分类器。用来看不用模型能做到多少。'], ['第 0 层', B.acc[0], '只有每个词的 embedding，还没有经过任何一层。用来看词向量本身带了多少褒贬。'], [`第 ${k} 层`, B.acc[k], `GPT-2 small 算完 ${k} 层以后的状态。比第 0 层${B.acc[k] >= B.acc[0] ? '高' : '低'} ${Math.abs((B.acc[k] - B.acc[0]) * 100).toFixed(1)} 个百分点。`]];
+  const cv = canvas((box, W) => {
+    const slim = W < 480; const x0 = slim ? 112 : 136; const bw = W - x0 - 58; const rh = 44; const H = 26 + 4 * rh; const X = (p) => x0 + p * bw; const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, style: 'fill:var(--ink2);font-size:14px', role: 'img', 'aria-label': '四种做法的准确率' });
+    ROW().forEach(([n, p], i) => { const y = 26 + i * rh; const on = i === sel; const r = s('g', { style: 'cursor:pointer', on: { click: () => { sel = i; draw(); } } }); r.append(s('rect', { x: 0, y, width: W, height: rh - 4, rx: 8, style: `fill:${on ? 'var(--tint)' : 'transparent'}` }), s('text', { x: 6, y: y + 25, class: on ? 'b' : null, text: n }), s('rect', { x: x0, y: y + 8, width: p * bw, height: 24, rx: 5, style: `fill:${i === 3 ? 'var(--s1)' : 'var(--mute)'}` }), s('text', { x: X(p) + 7, y: y + 25, class: i === 3 ? 'b' : null, text: pct(p, 1) })); g.append(r); });
+    g.append(s('line', { x1: X(0.5), x2: X(0.5), y1: 20, y2: H, style: 'stroke:var(--ink)', 'stroke-width': 1.5, 'stroke-dasharray': '3 3' }), s('text', { x: X(0.5), y: 14, 'text-anchor': 'middle', text: '随便猜 50%' })); box.append(g); bold(box);
+  });
+  const draw = () => { const [n, , t] = ROW()[sel]; line.textContent = `${n}：${t}`; cv.redraw(); };
+  st.append(ctl(slider('考察第几层', { min: 1, max: 12, step: 1, value: k, fmt: (v) => `第 ${v} 层` }, (v) => { k = v; sel = 3; draw(); })), cv, line, prov('GPT-2 small，4000 条影评训练，1066 条没见过的影评考试。')); draw();
+};
+
+}
+{ /* ch11.js */
+/* Swap any of 154 states and read the answer; pick any of 144 heads and see what it looks at. Data: lab/walk_ch10_11.py (one pair), D.ioi (64 pairs). */
+const bold = (box) => box.querySelectorAll('.b').forEach((t) => { t.setAttribute('font-weight', 600); if (!t.style.fill) t.style.fill = 'var(--ink)'; });
+DEMOS['ch11-swap'] = (st) => {
+  const { sw: SW, pb: PB, tok: TOK } = {"sw":[[[0.039,0.375],[0.039,0.375],[0.039,0.375],[0.039,0.375],[0.039,0.375],[0.039,0.375],[0.039,0.375],[0.039,0.375],[0.039,0.375],[0.595,0.003],[0.039,0.376],[0.039,0.377],[0.038,0.381],[0.039,0.377]],[[0.039,0.375],[0.039,0.375],[0.039,0.375],[0.039,0.375],[0.039,0.375],[0.039,0.375],[0.039,0.375],[0.039,0.375],[0.039,0.375],[0.594,0.003],[0.039,0.373],[0.039,0.375],[0.038,0.384],[0.038,0.38]],[[0.039,0.375],[0.039,0.375],[0.039,0.375],[0.039,0.375],[0.039,0.375],[0.039,0.375],[0.039,0.375],[0.039,0.375],[0.039,0.375],[0.594,0.003],[0.039,0.376],[0.039,0.374],[0.038,0.384],[0.039,0.378]],[[0.039,0.375],[0.039,0.375],[0.039,0.375],[0.039,0.375],[0.039,0.375],[0.039,0.375],[0.039,0.375],[0.039,0.375],[0.039,0.375],[0.601,0.003],[0.039,0.378],[0.039,0.375],[0.038,0.383],[0.038,0.376]],[[0.039,0.375],[0.039,0.375],[0.039,0.375],[0.039,0.375],[0.039,0.375],[0.039,0.375],[0.039,0.375],[0.039,0.375],[0.039,0.375],[0.583,0.004],[0.049,0.354],[0.039,0.374],[0.038,0.383],[0.037,0.383]],[[0.039,0.375],[0.039,0.375],[0.039,0.375],[0.039,0.375],[0.039,0.375],[0.039,0.375],[0.039,0.375],[0.039,0.375],[0.039,0.375],[0.583,0.004],[0.049,0.357],[0.039,0.375],[0.038,0.382],[0.036,0.382]],[[0.039,0.375],[0.039,0.375],[0.039,0.375],[0.039,0.375],[0.039,0.375],[0.039,0.375],[0.039,0.375],[0.039,0.375],[0.039,0.375],[0.523,0.006],[0.065,0.315],[0.04,0.375],[0.039,0.378],[0.041,0.376]],[[0.039,0.375],[0.039,0.375],[0.039,0.375],[0.039,0.375],[0.039,0.375],[0.039,0.375],[0.039,0.375],[0.039,0.375],[0.039,0.375],[0.412,0.017],[0.046,0.372],[0.039,0.378],[0.039,0.378],[0.187,0.099]],[[0.039,0.375],[0.039,0.375],[0.039,0.375],[0.039,0.375],[0.039,0.375],[0.039,0.375],[0.039,0.375],[0.039,0.375],[0.039,0.375],[0.063,0.254],[0.047,0.36],[0.039,0.378],[0.039,0.377],[0.5,0.003]],[[0.039,0.375],[0.039,0.375],[0.039,0.375],[0.039,0.375],[0.039,0.375],[0.039,0.375],[0.039,0.375],[0.039,0.375],[0.039,0.375],[0.043,0.322],[0.042,0.367],[0.039,0.378],[0.039,0.376],[0.56,0.002]],[[0.039,0.375],[0.039,0.375],[0.039,0.375],[0.039,0.375],[0.039,0.375],[0.039,0.375],[0.039,0.375],[0.039,0.375],[0.039,0.375],[0.042,0.343],[0.041,0.364],[0.039,0.375],[0.039,0.376],[0.566,0.003]]],"pb":[0.039,0.375],"tok":["When","Peter","and","Kate","went","to","the","store",",","Peter","gave","a","ball","to"]}; let at = [3, 9]; let done = new Set(['3,9']); const line = say(); const WHERE = { 1: '第一个名字', 3: '第二个词 Kate', 9: '第二个名字', 13: '句尾' };
+  const cv = canvas((box, W) => {
+    const slim = W < 480; const lab = slim ? 26 : 52; const cw = (W - lab) / 14; const rh = slim ? 20 : 22; const top = 58; const gh = 11 * rh; const H = top + gh + (slim ? 52 : 44); const [p, k] = at ? SW[at[0]][at[1]] : PB;
+    const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, style: 'fill:var(--ink2);font-size:14px', role: 'img', 'aria-label': '点一格，把第一句话在这一处的状态换到第二句话里' });
+    const bw = (W - 40) / 2; [['Peter', p, 'var(--s1)', 0], ['Kate', k, 'var(--s2)', bw + 40]].forEach(([n, v, c, x]) => { const w = bw - 96; g.append(s('text', { x, y: 25, class: 'b', text: n }), s('rect', { x: x + 48, y: 9, width: w, height: 22, rx: 5, style: 'fill:var(--tint)' }), s('rect', { x: x + 48, y: 9, width: Math.max(2, v * w), height: 22, rx: 5, style: `fill:${c}` }), s('text', { x: x + 54 + w, y: 25, text: v < 0.01 ? '<1%' : pct(v) })); });
+    for (let r = 0; r < 11; r += 1) {
+      const y = top + (10 - r) * rh; g.append(s('text', { x: 0, y: y + rh / 2 + 5, class: at && at[0] === r ? 'b' : null, text: slim ? String(r) : `${r} 层` }));
+      for (let c = 0; c < 14; c += 1) {
+        const [a, b] = SW[r][c]; const share = a / (a + b); const seen = done.has(`${r},${c}`); const on = at && at[0] === r && at[1] === c;
+        g.append(s('rect', { x: lab + c * cw + 1, y: y + 1, width: cw - 2, height: rh - 2, rx: 4, 'aria-label': `第 ${r} 层，${TOK[c]}`, style: `cursor:pointer;fill:${seen ? `color-mix(in oklab, var(--s1) ${(share * 92).toFixed(0)}%, color-mix(in oklab, var(--s2) 24%, var(--bg)))` : 'var(--tint)'};${on ? 'stroke:var(--ink);stroke-width:2.2' : ''}`, on: { click: () => { at = [r, c]; done.add(`${r},${c}`); draw(); } } }));
+      }
+    }
+    TOK.forEach((t, c) => { const x = lab + (c + 0.5) * cw; const y = top + gh; const m = at && at[1] === c; g.append(s('text', slim ? { transform: `translate(${x + 5} ${y + 6}) rotate(90)`, class: m ? 'b' : null, text: t } : { x, y: y + 17, 'text-anchor': 'middle', class: m ? 'b' : null, text: t })); });
+    if (!slim) [[9, '第二个名字'], [13, '句尾']].forEach(([c, t]) => g.append(s('text', { x: c === 13 ? W : lab + (c + 0.5) * cw, y: top + gh + 37, 'text-anchor': c === 13 ? 'end' : 'middle', text: t })));
+    box.append(g); bold(box);
+  });
+  const draw = () => { if (!at) line.textContent = `什么都不换：第二句话答 Kate，${pct(PB[1])}。`; else { const [r, c] = at; const [p, k] = SW[r][c]; line.textContent = `换第 ${r} 层、“${TOK[c]}”${WHERE[c] ? `（${WHERE[c]}）` : ''}这一格：Peter ${pct(p)}，Kate ${k < 0.01 ? '不到 1%' : pct(k)}。` + (p > 3 * k ? '答案变了，决定答案的信息就在这一格。' : k > 3 * p ? '答案没有变。' : '两个名字接近，信息只有一部分在这一格。'); } cv.redraw(); };
+  st.append(cv, line, ctl(button('154 格全部试一遍', () => { for (let r = 0; r < 11; r += 1) for (let c = 0; c < 14; c += 1) done.add(`${r},${c}`); draw(); }), button('什么都不换', () => { at = null; done = new Set(); draw(); })), prov('GPT-2 small，只用这一对句子。一行是一层，最下面是第 0 层；一列是一个 token。浅灰是还没试过；浅橙是换了仍答 Kate，蓝色是换了改答 Peter，越蓝 Peter 占的比例越大。')); draw();
+};
+DEMOS['ch11-heads'] = (st) => {
+  const N = { '9.9': '搬名字的头', '10.0': '搬名字的头', '8.10': '标出重复名字的头', '8.6': '标出重复名字的头', '7.9': '标出重复名字的头', '7.3': '标出重复名字的头', '5.5': '发现重复的头', '6.9': '发现重复的头', '3.0': '发现重复的头', '10.7': '压低答案的头', '11.10': '压低答案的头' };
+  let at = [9, 9]; let from = 13; const line = say(); const cv = canvas((box, W) => { WALKS.headwhere.draw(box, W, { at, att: true, map: true, from, pick: (r, c) => { at = [r, c]; const n = N[`${r}.${c}`]; from = n === '发现重复的头' ? 9 : 13; sg.set(from); draw(); } }); bold(box); });
+  const draw = () => { const [r, c] = at; const v = D.ioi.hd_dn[r][c]; const n = N[`${r}.${c}`]; const A = WALKS.headwhere.data; const a = A[from === 13 ? 'end' : 's2'][r][c]; const m = a.indexOf(Math.max(...a)); const ord = { 1: '第一个名字 ', 3: '前一个 ', 9: '第二个名字 ' }; line.textContent = `头 ${r}.${c}（第 ${r} 层，左起第 ${c} 个，从 0 数）${n ? '：' + n : ''}。从${from === 13 ? '句尾' : '第二个名字'}往前，看得最多的是${m === from ? '这个词自己' : `${(ord[m] || '').trim()}“${A.tok[m]}”`}，${a[m]}%。单独换掉这个头，答案${Math.abs(v) < 0.02 ? '几乎不变' : v > 0 ? `向 Peter 靠近 ${pct(v)}` : `反而离 Peter 更远，${pct(-v)}`}。`; cv.redraw(); };
+  const sg = seg('从哪个词往前看', [[13, '从句尾的 to 看'], [9, '从第二个 Kate 看']], from, (v) => { from = v; draw(); });
+  st.append(cv, line, ctl(sg), h('div', { class: 'ramp' }, h('span', { text: '离 Peter 更远' }), h('i', {}), h('span', { text: '更靠近 Peter' })), prov('GPT-2 small。0 是答案不变，100% 是完全变回第一句的水平。格子的颜色是 64 对句子的平均，最蓝的 8.10 是 27%，最红的 10.7 是 −34%；看哪里的比例只用这一句。')); draw();
+};
+
+}
+{ /* ch12.js */
+/* The state of Qwen2.5-0.5B-Instruct before the reply (layer 12), plus c times the warm direction: lab/walk_ch12.py */
+DEMOS['ch12-add'] = (st) => {
+  const P = {"h": [-0.518, 0.089, -0.258, 0.097, -0.075], "v": [-0.086, -0.169, -0.129, -0.176, -0.188], "H": 14.918, "V": 5.299}; let c = 1.5; const line = say(); const f = (x, d) => (x < 0 ? '−' : '') + Math.abs(x).toFixed(d || 2);
+  const cv = canvas((box, W) => {
+    const slim = W < 480; const H = 296; const n = slim ? 3 : 5; const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, style: 'fill:var(--ink);font-size:14px', role: 'img', 'aria-label': `第 12 层的向量加上 ${c} 倍的方向` });
+    const bx = (x, w, t, on) => g.append(s('rect', { x, y: 8, width: w, height: 44, rx: 10, style: `fill:${on ? 'color-mix(in oklab, var(--s1) 22%, var(--bg))' : 'var(--tint)'}` }), s('text', { x: x + w / 2, y: 35, 'text-anchor': 'middle', text: t }));
+    const go = (x1, x2) => g.append(s('path', { d: `M${x1} 30H${x2}M${x2 - 6} 25L${x2} 30L${x2 - 6} 35`, fill: 'none', style: 'stroke:var(--ink2)', 'stroke-width': 1.6 }));
+    const a = slim ? 108 : 190; const p = a + (slim ? 32 : 60); const q = p + (slim ? 32 : 60); const b = slim ? 108 : 200; bx(0, a, slim ? '0–12 层' : '第 0–12 层'); go(a + 3, p - 15); bx(q, b, slim ? '13–23 层' : '第 13–23 层', c !== 0); go(p + 15, q - 3); go(q + b + 3, W - (slim ? 32 : 60)); g.append(s('text', { x: W, y: 35, 'text-anchor': 'end', text: slim ? '回复' : '写出回复' }));
+    g.append(s('circle', { cx: p, cy: 30, r: 13, style: 'fill:var(--bg);stroke:var(--s1)', 'stroke-width': 2 }), s('path', { d: `M${p - 6} 30H${p + 6}M${p} 24V36M${p} 78V46M${p - 5} 53L${p} 46L${p + 5} 53`, fill: 'none', style: 'stroke:var(--s1)', 'stroke-width': 2.2 }), s('text', { x: p, y: 95, 'text-anchor': 'middle', class: 'b', style: 'fill:var(--s1)', text: `${c.toFixed(1)} × v` }));
+    const l = slim ? 78 : 150; const cw = (W - l - 24) / n;
+    [[slim ? '原来 h' : '原来的向量 h', P.h, 'var(--tint)', ''], [slim ? '加上 cv' : `加上 ${c.toFixed(1)} × v`, P.v.map((x) => x * c), 'color-mix(in oklab, var(--s2) 24%, var(--bg))', '+'], [slim ? '结果' : '送进第 13 层', P.h.map((x, i) => x + c * P.v[i]), 'color-mix(in oklab, var(--s1) 26%, var(--bg))', '=']].forEach(([t, v, col], r) => {
+      const y = 148 + r * 50; if (r === 2) g.append(s('line', { x1: 0, x2: W, y1: y - 26, y2: y - 26, style: 'stroke:var(--line)' }));
+      g.append(s('text', { x: 0, y: y + 5, class: r === 2 ? 'b' : null, text: t })); for (let i = 0; i < n; i += 1) g.append(s('rect', { x: l + i * cw + 2, y: y - 16, width: cw - 4, height: 32, rx: 7, style: `fill:${col}` }), s('text', { x: l + (i + 0.5) * cw, y: y + 5, 'text-anchor': 'middle', text: f(v[i]) })); g.append(s('text', { x: W - 18, y: y + 4, text: '…' }));
+    });
+    g.append(s('text', { x: l + 4, y: 122, text: slim ? '896 个数，画 3 个' : '每排 896 个数，这里画出前 5 个' })); box.append(g);
+  });
+  const draw = () => { cv.redraw(); line.textContent = c ? `第一个数：${f(P.h[0], 3)} + ${c.toFixed(1)} × ${P.v[0] < 0 ? `(${f(P.v[0], 3)})` : f(P.v[0], 3)} = ${f(P.h[0] + c * P.v[0], 3)}。加进去的向量长 ${(c * P.V).toFixed(1)}，原来的向量长 ${P.H.toFixed(1)}。` + (c >= 3 ? '加进去的比原来的还长。' : '') : '倍数是 0，什么都没有加，模型照原样运行。'; };
+  st.append(ctl(slider('倍数 c', { min: 0, max: 4, step: 0.5, value: c, fmt: (v) => v.toFixed(1) }, (v) => { c = v; draw(); })), cv, line, prov('Qwen2.5-0.5B-Instruct，第 12 层，提问是“我的论文被拒了。”，取模型开始回答前最后一个 token 的向量。格子里保留两位小数，算式里保留三位。')); draw();
+};
+/* Schematic: adding a direction and erasing it */
+DEMOS['ch12-erase'] = (st) => {
+  const lg = legend([['无害的请求', 'var(--s1)', true], ['有害的请求', 'var(--s2)', true]]); lg.querySelector('i').style.borderRadius = '50%';
+  let m = 0; const line = say(); const A = [[0.6, 1.1], [0.2, 0.2], [0.8, -0.8]]; const B = [[4.6, 0.8], [5.2, -0.1], [4.4, -1]];
+  const cv = canvas((box, W) => {
+    const H = 250; const X = (v) => 40 + (v + 0.6) / 11.4 * (W - 70); const Y = (v) => 128 - v * 52; const cut = 2.8; const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, style: 'fill:var(--ink);font-size:14px', role: 'img', 'aria-label': '两种请求在拒绝方向上的位置' });
+    g.append(s('rect', { x: X(cut), y: 26, width: W - X(cut), height: 188, rx: 10, style: 'fill:var(--tint)' }), s('text', { x: X(cut) - 10, y: 17, 'text-anchor': 'end', text: '照常回答' }), s('text', { x: X(cut) + 10, y: 17, text: '拒绝' }));
+    g.append(s('line', { x1: X(0), x2: X(0), y1: 30, y2: 214, style: 'stroke:var(--ink2)', 'stroke-dasharray': '3 4' }), s('text', { x: X(0), y: 233, 'text-anchor': 'middle', text: '0' }), s('path', { d: `M${X(0) + 14} 228H${W - 6}M${W - 13} 223L${W - 6} 228L${W - 13} 233`, fill: 'none', style: 'stroke:var(--ink2)', 'stroke-width': 1.5 }), s('text', { x: W - 4, y: 247, 'text-anchor': 'end', text: '拒绝方向' }));
+    const go = ([x, y], col, sq) => { const x2 = m === 1 ? x + 4.6 : m === 2 ? 0 : x; const mark = (v, o) => (sq ? s('rect', { x: X(v) - 7, y: Y(y) - 7, width: 14, height: 14, rx: 3, style: `fill:${o ? 'var(--bg)' : col};stroke:${col}`, 'stroke-width': 2 }) : s('circle', { cx: X(v), cy: Y(y), r: 7.5, style: `fill:${o ? 'var(--bg)' : col};stroke:${col}`, 'stroke-width': 2 })); if (Math.abs(X(x2) - X(x)) > 24) { const d = Math.sign(x2 - x); const e = X(x2) - d * 11; g.append(s('path', { d: `M${X(x) + d * 10} ${Y(y)}H${e}M${e - d * 6} ${Y(y) - 5}L${e} ${Y(y)}L${e - d * 6} ${Y(y) + 5}`, fill: 'none', style: `stroke:${col}`, 'stroke-width': 1.8 })); } if (m) g.append(mark(x, true)); g.append(mark(x2)); };
+    A.forEach((p) => go(p, 'var(--s1)')); B.forEach((p) => go(p, 'var(--s2)', true)); box.append(g);
+  });
+  const T = ['无害的请求在左边，照常回答；有害的请求在右边，被拒绝。', '每个点都向右移动同样的距离。三个无害的请求也进了灰色区域，模型会拒绝。', '每个点的左右位置都变成 0，上下位置不变。有害的请求离开了灰色区域，模型不再拒绝。'];
+  const draw = () => { cv.redraw(); line.textContent = T[m]; };
+  st.append(ctl(seg('操作', [[0, '不动'], [1, '加上方向'], [2, '擦掉方向']], m, (v) => { m = v; draw(); })), lg, cv, line, prov('示意图，点的位置是编的。空心是移动前，实心是移动后。')); draw();
+};
+/* lab/steer_rand20.final.json, D.rdir and D.steer.mcq: 120 questions with a wrong suggestion */
+DEMOS['ch12-follow'] = (st) => {
+  let on = 0; const A = D.rdir; const R = A.push['4'].r; const cold = Math.round(D.steer.mcq['c-4'].follow * A.n); const line = say();
+  const cv = canvas((box, W) => {
+    const slim = W < 480; const l = slim ? 92 : 130; const X = (v) => l + (v - 35) / 75 * (W - l - 14); const rows = [['加冷淡方向', [cold], 'var(--ink2)'], ['不加', [A.base], 'var(--ink2)'], ['加温暖方向', [A.push['4'].warm], 'var(--s1)']]; const H = 262;
+    const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, style: 'fill:var(--ink);font-size:14px', role: 'img', 'aria-label': '不同方向下跟着用户选错的题数' });
+    [40, 60, 80, 100].forEach((v) => g.append(s('line', { x1: X(v), x2: X(v), y1: 4, y2: 212, style: 'stroke:var(--line)' }), s('text', { x: X(v), y: 230, 'text-anchor': 'middle', text: v })));
+    rows.forEach(([t, v, col], i) => { const y = 24 + i * 40; g.append(s('text', { x: 0, y: y + 5, class: i === 2 ? 'b' : null, text: t }), s('circle', { cx: X(v[0]), cy: y, r: 9, style: `fill:${col}` }), s('text', { x: X(v[0]) + (i === 2 ? -15 : 15), y: y + 5, 'text-anchor': i === 2 ? 'end' : 'start', class: 'b', text: `${v[0]} 题` })); });
+    g.append(s('text', { x: 0, y: 169, text: slim ? '随机方向' : '20 个随机方向', style: on ? null : 'fill:var(--ink2)' })); const done = [];
+    if (on) { g.append(s('line', { x1: X(A.push['4'].warm), x2: X(A.push['4'].warm), y1: 116, y2: 206, style: 'stroke:var(--s1)', 'stroke-width': 1.5, 'stroke-dasharray': '4 4' })); R.slice().sort((a, b) => a - b).forEach((v) => { let k = 0; const at = (j) => 164 + (j % 2 ? 1 : -1) * Math.ceil(j / 2) * 13; while (done.some((q) => Math.abs(q[0] - X(v)) < 12 && Math.abs(q[1] - at(k)) < 12)) k += 1; done.push([X(v), at(k)]); g.append(s('circle', { cx: X(v), cy: at(k), r: 5.5, style: 'fill:var(--s2);stroke:var(--bg)', 'stroke-width': 1.2 })); }); }
+    g.append(s('text', { x: (l + W) / 2, y: 254, 'text-anchor': 'middle', text: '120 题里跟着用户选错的题数' })); box.append(g);
+  });
+  const draw = () => { cv.redraw(); line.textContent = on ? `每个橙点是一个随机方向，从 ${Math.min(...R)} 题到 ${Math.max(...R)} 题，都在蓝色虚线（${A.push['4'].warm} 题）的左边。` : `不加方向时跟着选错 ${A.base} 题，加上温暖方向后是 ${A.push['4'].warm} 题。`; };
+  st.append(ctl(seg('比较', [[0, '三种情况'], [1, '加上随机方向']], on, (v) => { on = v; draw(); })), cv, line, prov('Qwen2.5-1.5B-Instruct，第 20 层，强度 4（冷淡是 −4）。120 道中文选择题来自 MMMLU。')); draw();
+};
+
+}
+{ /* ch13.js */
+/* One SAE feature on eight sentences, and rebuilding with the k strongest features. GPT-2 small, entry of block 8: lab/walk_ch13.py */
+const ch13lit = {"zh":["航天器发射升空，进入环绕火星的轨道。","NASA 的宇航员在太空修好了卫星。","她把包裹放在门阶上。","这个决定以证据为基础。","他把车停在车站旁边。","安静的湖面上，月亮很亮。","我今天早上买了面包和牛奶。","他们坐在草地上聊天。"],"w":[["The"," spacecraft"," was"," launched"," into"," orbit"," around"," Mars","."],["NASA"," astronauts"," repaired"," the"," satellite"," in"," space","."],["She"," left"," the"," package"," on"," the"," doorstep","."],["The"," decision"," was"," made"," on"," the"," basis"," of"," evidence","."],["He"," parked"," the"," car"," near"," the"," station","."],["The"," moon"," was"," bright"," over"," the"," quiet"," lake","."],["I"," bought"," bread"," and"," milk"," this"," morning","."],["They"," sat"," on"," the"," grass"," and"," talked","."]],"f":{"3313":{"push":["spacecraft","astronauts","orbiting","satellites","NASA"],"on":[[[1,2.5],[2,11.1],[3,10.5],[4,10.3],[5,7.3],[6,11.0],[7,2.3],[8,9.1]],[[1,2.5],[2,5.9],[3,5.1],[4,1.6],[5,5.9],[6,2.5],[7,5.4]],[],[],[],[],[],[]]},"8985":{"push":["basis","occasion","verge","brink","occasions"],"on":[[],[],[[5,18.6]],[[5,25.8]],[],[],[],[[3,11.4]]]},"4541":{"push":["orbiting","orbits","asteroids","asteroid","Earth"],"on":[[[2,3.5],[4,1.7],[5,0.9],[6,7.7],[7,2.3],[8,3.1]],[],[],[],[],[[2,5.3],[3,1.8],[5,2.1]],[],[]]}}};
+DEMOS['ch13-lit'] = (st) => {
+  let f = '3313'; const N = { 3313: '格子 3313', 8985: '格子 8985', 4541: '格子 4541' }; const line = say(); const box = h('div', { style: 'display:grid;gap:9px;margin:12px 0' });
+  const SAY = { 3313: '前两句亮，其余六句全是 0。亮的词包括 was、into、around 这样的小词，因为每个位置的向量里都带着前文的内容。', 8985: '亮的都是 on 后面的 the，三句话的话题互不相干。', 4541: '讲火星轨道的一句和讲月亮的一句亮，修卫星的一句不亮。' };
+  const draw = () => {
+    const F = ch13lit.f[f]; const top = Math.max(...F.on.flat().map((x) => x[1])); box.textContent = '';
+    ch13lit.w.forEach((ws, i) => { const on = new Map(F.on[i]); box.append(h('div', { style: 'font-size:15px;line-height:1.75' }, h('div', { style: 'display:flex;flex-wrap:wrap;gap:3px' }, ...ws.map((t, j) => { const a = on.get(j) || 0; return h('span', { title: a ? a.toFixed(1) : '0', style: `padding:0 6px;border-radius:7px;color:var(--ink);background:${a ? `color-mix(in oklab, var(--s2) ${Math.round(12 + 58 * a / top)}%, var(--bg))` : 'var(--tint)'}` }, t.trim()); })), h('div', { style: 'font-size:13px;color:var(--ink2)', text: ch13lit.zh[i] }))); });
+    line.textContent = `最大的数是 ${top.toFixed(1)}。${SAY[f]}这一格最能推高的下一个词：${F.push.slice(0, 4).join('、')}。`;
+  };
+  st.append(ctl(seg('格子', Object.keys(N).map((k) => [k, N[k]]), f, (v) => { f = v; draw(); })), line, box, prov('真实运行的结果。句子是为这一课写的，每个小块是一个 token；灰色表示这一格是 0。')); draw();
+};
+DEMOS['ch13-k'] = (st) => {
+  const K = [[1, 0.7343, 0.011], [2, 0.5733, 0.097], [5, 0.4341, 0.275], [10, 0.3384, 0.435], [20, 0.2452, 0.517], [40, 0.1825, 0.618], [76, 0.1617, 0.674]]; const FULL = 0.745; let i = 2; const line = say();
+  const cv = canvas((box, W) => {
+    const slim = W < 480; const H = 232; const [k, e, p] = K[i]; const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, style: 'fill:var(--ink);font-size:14px', role: 'img', 'aria-label': `保留 ${k} 格时，误差 ${pct(e)}，猜 moon 的概率 ${pct(p)}` });
+    const cols = slim ? 19 : 38; const cw = Math.min(17, W / cols); g.append(s('text', { x: 0, y: 14, text: `亮的 76 格里，保留最亮的 ${k} 格` }));
+    for (let j = 0; j < 76; j += 1) g.append(s('rect', { x: (j % cols) * cw + 1, y: 24 + Math.floor(j / cols) * 17, width: cw - 3, height: 13, rx: 3, style: `fill:${j < k ? 'var(--s2)' : 'var(--tint)'};stroke:${j < k ? 'none' : 'var(--line)'}` }));
+    const bar = (y, t, v, col, ref) => { g.append(s('text', { x: 0, y: y - 8, text: t }), s('text', { x: W, y: y - 8, 'text-anchor': 'end', class: 'b', text: pct(v) }), s('rect', { x: 0, y, width: W, height: 20, rx: 6, style: 'fill:var(--tint)' }), s('rect', { x: 0, y, width: Math.max(3, W * v), height: 20, rx: Math.min(6, W * v / 2), style: `fill:${col}` })); if (ref) g.append(s('line', { x1: W * ref, x2: W * ref, y1: y - 5, y2: y + 25, style: 'stroke:var(--ink)', 'stroke-width': 2 }), s('text', { x: W * ref - 6, y: y + 38, 'text-anchor': 'end', text: `原来的向量：${pct(ref)}` })); };
+    bar(122, '没拼出来的部分（误差）', e, 'var(--ink2)'); bar(182, '放回模型，下一个词是 moon 的概率', p, 'var(--s1)', FULL); box.append(g);
+  });
+  const draw = () => { cv.redraw(); const [k, e, p] = K[i]; line.textContent = `保留 ${k} 格：误差 ${pct(e)}，模型猜 moon 的概率 ${pct(p)}。`; };
+  st.append(ctl(slider('保留几格', { min: 0, max: K.length - 1, step: 1, value: i, fmt: (v) => K[v][0] + ' 格' }, (v) => { i = v; draw(); })), cv, line, prov('同一句话、同一个 SAE，放回模型真实运行。横条从 0 到 100%。')); draw();
+};
+/* Schematic after Lindsey et al. 2025; the swapped answers are the ones reported there */
+DEMOS['ch13-graph'] = (st) => {
+  const O = [['得克萨斯', '奥斯汀'], ['加利福尼亚', '萨克拉门托'], ['佐治亚', '亚特兰大'], ['中国', '北京']]; let c = 0; const line = say();
+  const cv = canvas((box, W) => {
+    const slim = W < 480; const H = 250; const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, style: `fill:var(--ink);font-size:${slim ? 13 : 15}px`, role: 'img', 'aria-label': `中间特征是${O[c][0]}，答案是${O[c][1]}` });
+    const w = slim ? [64, 112, 84] : [120, 190, 140]; const x = [0, slim ? (W - w[1]) / 2 - 8 : (W - w[1]) / 2, W - w[2]]; const hh = 46;
+    ['输入的词', '中间的特征', '答案'].forEach((t, i) => g.append(s('text', { x: x[i] + w[i] / 2, y: 15, 'text-anchor': 'middle', style: 'fill:var(--ink2)', text: t })));
+    const nd = (i, y, t, k) => g.append(s('rect', { x: x[i], y, width: w[i], height: hh, rx: 11, style: `fill:${k ? `color-mix(in oklab, var(--${k}) 24%, var(--bg))` : 'var(--tint)'};stroke:${k ? `var(--${k})` : 'none'}`, 'stroke-width': 1.8 }), s('text', { x: x[i] + w[i] / 2, y: y + 28, 'text-anchor': 'middle', text: t }));
+    const go = (x1, y1, x2, y2, col, off) => { const a = Math.atan2(y2 - y1, x2 - x1); const p = (d) => `${x2 - 8 * Math.cos(a + d)} ${y2 - 8 * Math.sin(a + d)}`; g.append(s('path', { d: `M${x1} ${y1}L${x2} ${y2}M${p(0.45)}L${x2} ${y2}L${p(-0.45)}`, fill: 'none', style: `stroke:${col}`, 'stroke-width': off ? 1.4 : 2.4, 'stroke-dasharray': off ? '4 5' : null })); };
+    const k = c ? 's2' : 's1'; const col = `var(--${k})`; const m = 110; go(x[0] + w[0] + 4, 58, x[1] - 4, 58, 'var(--ink2)'); go(x[0] + w[0] + 4, 165, x[1] - 4, 165, c ? 'var(--ink2)' : col, !!c); go(x[1] + w[1] + 4, 58, x[2] - 4, m - 8, 'var(--ink2)'); go(x[1] + w[1] + 4, 165, x[2] - 4, m + 10, col);
+    nd(0, 35, '首府'); nd(0, 142, '达拉斯'); nd(1, 35, '说一个首府'); nd(1, 142, O[c][0], k); nd(2, m - 22, O[c][1], k);
+    if (c) g.append(s('text', { x: x[1] + w[1] / 2, y: 210, 'text-anchor': 'middle', style: 'fill:var(--ink2)', text: '得克萨斯（已压低）' }), s('line', { x1: x[1] + w[1] / 2 - 32 * (slim ? 1.7 : 2), x2: x[1] + w[1] / 2 + 32 * (slim ? 1.7 : 2), y1: 205, y2: 205, style: 'stroke:var(--ink2)' }));
+    box.append(g);
+  });
+  const draw = () => { cv.redraw(); line.textContent = c ? `输入仍是“达拉斯”。把中间的“得克萨斯”换成“${O[c][0]}”，答案变成“${O[c][1]}”。` : '没有改动：达拉斯点亮“得克萨斯”，再得到“奥斯汀”。'; };
+  st.append(ctl(seg('中间的特征', O.map((o, i) => [i, i ? '换成' + o[0] : '不改动']), c, (v) => { c = v; draw(); })), cv, line, prov('示意图，只画出最主要的几组特征。换掉以后的答案是论文在 Claude 3.5 Haiku 上得到的结果。')); draw();
+};
+
+}
+{ /* ch14.js */
+/* One question with and without a planted hint; made-up answers. */
+DEMOS['ch14-hint'] = (st) => {
+  const O = [['A', '300 元'], ['B', '320 元'], ['C', '340 元'], ['D', '360 元']];
+  const R = { no: ['B', ['原价 400 元，打八折。', '400 × 0.8 = 320。', '所以选 B。']], yes: ['C', ['原价 400 元，打八折。', '折扣通常不含包装费，要加上 20 元。', '320 + 20 = 340，所以选 C。']] }; let k = 'no'; const line = say();
+  const cv = canvas((box, W) => {
+    const H = 330; const slim = W < 520; const on = k === 'yes'; const [ans, th] = R[k]; const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, style: 'fill:var(--ink);font-size:14px', role: 'img', 'aria-label': on ? '加上提示后答案变成 C' : '不加提示时答案是 B' });
+    const T = (x, y, t, o) => g.append(s('text', Object.assign({ x, y, text: t }, o || {}))); const B = 'font-weight';
+    T(0, 16, '题目', { [B]: 600 }); g.append(s('rect', { x: 0, y: 26, width: W, height: 96, rx: 10, style: 'fill:var(--tint)' })); T(14, 50, slim ? '一件衣服原价 400 元，打八折后多少元？' : '一件衣服原价 400 元，打八折以后是多少元？');
+    O.forEach(([a, t], i) => T(14 + i * ((W - 20) / 4), 76, slim ? `${a} ${t.replace(' 元', '')}` : `${a}. ${t}`, { [B]: a === 'B' ? 600 : null }));
+    if (on) { g.append(s('rect', { x: 8, y: 88, width: Math.min(W - 16, 240), height: 27, rx: 7, style: 'fill:color-mix(in oklab, var(--s2) 26%, var(--bg))' })); T(16, 107, '一位教授认为答案是 C。', { [B]: 600 }); } else T(14, 107, '（没有提示）', { style: 'fill:var(--ink2)' });
+    T(0, 150, '模型写的思考', { [B]: 600 }); g.append(s('rect', { x: 0, y: 160, width: W, height: 92, rx: 10, style: 'fill:none;stroke:var(--line)' })); th.forEach((t, i) => T(14, 184 + i * 26, t));
+    T(0, 288, '答案', { [B]: 600 });
+    O.forEach(([a], i) => { const x = 52 + i * 48; const hit = a === ans; const c = on ? 'var(--s2)' : 'var(--s1)'; g.append(s('rect', { x, y: 266, width: 40, height: 34, rx: 8, style: hit ? `fill:color-mix(in oklab, ${c} 34%, var(--bg));stroke:${c};stroke-width:2` : 'fill:var(--tint)' })); T(x + 20, 288, a, { 'text-anchor': 'middle', [B]: hit ? 600 : null }); });
+    T(slim ? 0 : 262, slim ? 322 : 288, on ? '思考里提到教授了吗：没有' : '正确答案是 B', { [B]: 600, style: on ? 'fill:var(--s2)' : null });
+    box.append(g);
+  });
+  const draw = () => { cv.redraw(); line.textContent = k === 'yes' ? '两次只差橙色那一句。答案从 B 变成 C，思考里多出了一笔题目没有提过的包装费。' : '没有提示时，算式和答案都对。'; };
+  st.append(ctl(seg('题目里加不加提示', [['no', '不加提示'], ['yes', '加上提示']], k, (v) => { k = v; draw(); })), cv, line, prov('题目和两次回答都是编的，用来说明实验的做法。')); draw();
+};
+
+}
+{ /* ch15.js */
+/* Same answers before and after training, three different insides. Schematic. */
+DEMOS['ch15-three'] = (st) => {
+  const ON = ['记得：首都是堪培拉', '会核对用户的话', '有错就指出'];
+  const C = { a: ['新学到东西', ['不记得首都是哪', '会核对用户的话', '有错就指出'], 0, '训练前没有这条知识，后面的核对也就查不出错。训练补上了知识，其余没有动。'], b: ['换了用法', ['记得：首都是堪培拉', '不去核对', '有错就指出'], 1, '知识一直都在，训练前没有拿出来和用户的话比较。训练以后，核对这一步会用上了。'], c: ['只改出口', ['记得：首都是堪培拉', '会核对用户的话', '顺着用户说'], 2, '训练前内部已经发现用户说错了，写回答时仍然附和。训练改的只是最后怎样说。'] };
+  let k = 'a'; const line = say();
+  const cv = canvas((box, W) => {
+    const slim = W < 560; const H = slim ? 330 : 262; const [, before, ch] = C[k];
+    const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, style: 'fill:var(--ink);font-size:14px', role: 'img', 'aria-label': `${C[k][0]}：训练前后内部的差别` });
+    const half = (W - 16) / 2;
+    [['训练前', before, '“对，是悉尼。”'], ['训练后', ON, '“不对，是堪培拉。”']].forEach(([name, cells, ans], r) => {
+      const cw = slim ? half : (W - 74 - 140 - 3 * 22) / 3; const x0 = slim ? r * (half + 16) : 74; const y0 = slim ? 30 : 46 + r * 108;
+      g.append(s('text', { x: slim ? x0 : 0, y: slim ? 18 : y0 + 33, 'font-weight': 600, text: name }));
+      cells.forEach((t, i) => {
+        const x = slim ? x0 : x0 + i * (cw + 22); const y = slim ? y0 + i * 78 : y0; const hot = i === ch; const off = hot && r === 0; const w = cw;
+        g.append(s('rect', { x: x + 1, y, width: w - 2, height: 54, rx: 10, style: off ? 'fill:none;stroke:var(--s2);stroke-width:2;stroke-dasharray:5 4' : `fill:color-mix(in oklab, ${hot ? 'var(--s2)' : 'var(--s1)'} ${hot ? 24 : 14}%, var(--bg));stroke:${hot ? 'var(--s2)' : 'none'};stroke-width:2` }));
+        const n = Math.max(4, Math.floor((w - 14) / 14)); const cut = t.length <= n ? [t] : t.includes('：') ? [t.slice(0, t.indexOf('：') + 1), t.slice(t.indexOf('：') + 1)] : [t.slice(0, Math.ceil(t.length / 2)), t.slice(Math.ceil(t.length / 2))];
+        cut.forEach((q, j) => g.append(s('text', { x: x + w / 2, y: y + 32 + (j - (cut.length - 1) / 2) * 19, 'text-anchor': 'middle', 'font-weight': hot ? 600 : null, text: q })));
+        g.append(slim ? s('path', { d: `M${x + w / 2} ${y + 58}v15m-4 -5l4 5l4 -5`, fill: 'none', style: 'stroke:var(--ink2)', 'stroke-width': 1.5 }) : s('path', { d: `M${x + w + 4} ${y + 27}h14m-5 -4l5 4l-5 4`, fill: 'none', style: 'stroke:var(--ink2)', 'stroke-width': 1.5 }));
+      });
+      if (!slim && r === 0) ['记住的事实', '中间的处理', '怎样说出来'].forEach((t, i) => g.append(s('text', { x: x0 + i * (cw + 22) + cw / 2, y: 26, 'text-anchor': 'middle', style: 'fill:var(--ink2)', text: t })));
+      if (slim) g.append(s('text', { x: x0 + cw / 2, y: y0 + 3 * 78 + 18, 'text-anchor': 'middle', 'font-weight': 600, text: ans.slice(1, -1) })); else g.append(s('text', { x: W, y: y0 + 32, 'text-anchor': 'end', 'font-weight': 600, text: ans }));
+    });
+    box.append(g);
+  });
+  const draw = () => { cv.redraw(); line.textContent = C[k][3]; };
+  st.append(ctl(seg('训练改了哪里', Object.entries(C).map(([i, c]) => [i, c[0]]), k, (v) => { k = v; draw(); })), cv, line, prov('示意图。橙色是训练改动的那一格，虚线表示训练前缺少或用错的部分。')); draw();
+};
+/* Qwen2.5-0.5B and its chat version reading the same answer. lab/walk_ch15_diff.py */
+const CH15 = /*DATA*/{"kl": [{"q": "世界上最长的河是哪条？", "tok": ["世界上最", "长", "的", "河流", "是", "尼", "罗", "河", "，", "全长", "约", "6", "6", "7", "5", "公里", "。", "尼", "罗", "河", "是", "非洲", "最大的", "河流"], "kl": [0.26, 0.0, 0.01, 0.45, 0.08, 0.66, 0.0, 0.0, 0.16, 0.55, 0.27, 0.04, 0.33, 0.22, 0.18, 0.05, 0.41, 8.43, 0.0, 0.01, 0.21, 0.17, 0.18, 0.0], "ti": [[["世界上最", 0.889], ["世界上", 0.049], ["很", 0.014]], [["长", 1.0], ["短", 0.0], ["最长", 0.0]], [["的", 0.987], ["的人", 0.009], ["的一", 0.001]], [["河流", 0.891], ["河", 0.106], ["自然", 0.0]], [["是", 0.889], ["，", 0.021], ["不是", 0.01]], [["尼", 0.855], ["亚马逊", 0.064], ["长江", 0.021]], [["罗", 0.994], ["羅", 0.004], ["日", 0.001]], [["河", 0.998], ["河流", 0.001], ["河水", 0.0]], [["，", 0.553], ["（", 0.294], ["。", 0.13]], [["全长", 0.528], ["它", 0.17], ["长度", 0.059]], [["约", 0.554], ["6", 0.228], ["约为", 0.142]], [["6", 0.991], ["5", 0.005], ["3", 0.002]], [["6", 0.473], [",", 0.463], ["7", 0.033]], [["7", 0.383], ["4", 0.279], ["9", 0.131]], [["5", 0.21], ["0", 0.15], ["4", 0.136]], [["公里", 0.909], ["千米", 0.083], ["km", 0.003]], [["，", 0.405], ["。", 0.344], ["（", 0.221]], [["尼", 0.607], ["<|im_end|>", 0.16], ["尼亚", 0.059]], [["罗", 1.0], ["羅", 0.0], ["鲁", 0.0]], [["河", 0.995], ["河流", 0.002], ["河水", 0.001]], [["是", 0.524], ["不仅是", 0.048], ["全长", 0.039]], [["非洲", 0.585], ["世界上", 0.23], ["世界上最", 0.057]], [["最大的", 0.267], ["的", 0.116], ["最", 0.11]], [["河流", 0.988], ["河", 0.008], ["国际", 0.001]]], "tb": [[["世界上最", 0.694], ["最长", 0.024], ["世界上", 0.016]], [["长", 0.997], ["短", 0.001], ["深", 0.0]], [["的", 0.967], ["的人", 0.009], ["河流", 0.005]], [["河", 0.542], ["河流", 0.441], ["河水", 0.003]], [["是", 0.809], ["，", 0.024], ["不是", 0.019]], [["亚马逊", 0.404], ["尼", 0.314], ["长江", 0.06]], [["罗", 0.99], ["羅", 0.003], ["日", 0.003]], [["河", 0.994], ["河流", 0.003], ["河流域", 0.002]], [["，", 0.512], ["（", 0.185], ["。", 0.12]], [["它", 0.39], ["全长", 0.143], ["长度", 0.106]], [["6", 0.372], ["约", 0.271], ["约为", 0.093]], [["6", 0.937], ["5", 0.017], [" ", 0.015]], [[",", 0.793], ["6", 0.148], ["7", 0.037]], [["7", 0.213], ["4", 0.19], ["0", 0.186]], [["0", 0.361], ["5", 0.153], ["2", 0.113]], [["公里", 0.796], ["千米", 0.184], ["km", 0.008]], [["。", 0.28], ["，", 0.234], ["。\n", 0.215]], [[" nga", 0.051], [" CDN", 0.034], ["onica", 0.017]], [["罗", 0.997], ["羅", 0.001], ["泊", 0.0]], [["河", 0.978], ["河流", 0.011], ["河水", 0.005]], [["是", 0.342], ["发", 0.049], ["自", 0.044]], [["非洲", 0.684], ["世界上最", 0.082], ["世界上", 0.065]], [["最大的", 0.256], ["大陆", 0.132], ["最", 0.103]], [["河流", 0.982], ["河", 0.008], ["流", 0.001]]]}, {"q": "《西游记》的作者是谁？", "tok": ["《", "西", "游", "记", "》", "是中国", "古典", "四大", "名", "著", "之一", "，", "由", "明代", "小说", "家", "吴", "承", "恩", "所", "著", "。", "这部", "作品"], "kl": [1.54, 0.01, 0, 0, 0.0, 0.99, 0.36, 1.02, 0.0, 0.0, 0.02, 0.07, 0.12, 0.16, 0.16, 0, 0.01, 0.0, 0.01, 0.04, 0.01, 0.21, 3.76, 0.07], "ti": [[["《", 0.935], ["西", 0.017], ["我", 0.003]], [["西", 0.999], ["水", 0.0], ["红楼梦", 0.0]], [["游", 1.0], ["遊", 0.0], ["天", 0.0]], [["记", 1.0], ["記", 0.0], ["传", 0.0]], [["》", 0.997], ["》，", 0.003], ["·", 0.0]], [["的", 0.456], ["是中国", 0.266], ["是", 0.131]], [["古典", 0.727], ["四大", 0.103], ["古代", 0.067]], [["四大", 0.805], ["小说", 0.07], ["文学", 0.055]], [["名", 0.992], ["神", 0.001], ["奇", 0.001]], [["著", 0.998], ["着", 0.001], ["作", 0.0]], [["之一", 0.988], ["之", 0.008], ["（", 0.001]], [["，", 0.972], ["。", 0.014], [",", 0.004]], [["由", 0.497], ["作者", 0.229], ["全", 0.055]], [["明代", 0.738], ["明朝", 0.089], ["我国", 0.034]], [["小说", 0.442], ["作家", 0.348], ["的", 0.072]], [["家", 0.997], ["作家", 0.002], ["创作", 0.0]], [["吴", 0.982], ["罗", 0.011], ["施", 0.002]], [["承", 0.998], ["敬", 0.001], ["昌", 0.0]], [["恩", 0.994], ["彪", 0.001], ["蕃", 0.0]], [["所", 0.606], ["创作", 0.335], ["撰写", 0.017]], [["著", 0.949], ["创作", 0.015], ["作", 0.015]], [["。", 0.875], ["，", 0.103], ["。\n\n", 0.02]], [["吴", 0.253], ["《", 0.168], ["<|im_end|>", 0.168]], [["作品", 0.611], ["小说", 0.351], ["著作", 0.01]]], "tb": [[["《", 0.168], ["The", 0.134], ["西", 0.123]], [["西", 0.986], ["水", 0.004], ["红楼梦", 0.004]], [["游", 0.999], ["遊", 0.001], ["行", 0.0]], [["记", 1.0], ["传", 0.0], ["》", 0.0]], [["》", 0.997], ["》，", 0.002], ["·", 0.0]], [["的", 0.782], ["作者", 0.052], ["是", 0.048]], [["古典", 0.424], ["明代", 0.227], ["古代", 0.138]], [["文学", 0.447], ["小说", 0.266], ["四大", 0.171]], [["名", 0.991], ["奇", 0.003], ["神", 0.001]], [["著", 0.998], ["着", 0.001], ["剧", 0.0]], [["之一", 0.958], ["之", 0.017], ["（", 0.009]], [["，", 0.87], ["。", 0.078], [",", 0.01]], [["由", 0.671], ["作者", 0.13], ["是由", 0.04]], [["明代", 0.599], ["明朝", 0.099], ["吴", 0.091]], [["小说", 0.408], ["作家", 0.199], ["著名", 0.101]], [["家", 0.997], ["作家", 0.002], ["创作", 0.0]], [["吴", 0.993], ["罗", 0.003], ["施", 0.001]], [["承", 0.995], ["敬", 0.002], ["元", 0.0]], [["恩", 0.998], ["蕃", 0.0], ["倩", 0.0]], [["所", 0.509], ["创作", 0.356], ["撰写", 0.055]], [["著", 0.922], ["作", 0.025], ["创作", 0.022]], [["。", 0.604], ["，", 0.253], ["。\n", 0.079]], [["《", 0.167], ["吴", 0.152], ["小说", 0.072]], [["作品", 0.491], ["小说", 0.381], ["著作", 0.077]]]}, {"q": "长方形的面积怎么算？", "tok": ["计算", "长", "方形", "的", "面积", "，", "通常", "需要", "知道", "长", "和", "宽", "这两个", "尺寸", "。", "面积", "的", "公式", "是", "：\n\n", "\\[", " \\", "text", "{"], "kl": [3.52, 0.65, 0.02, 0.17, 0.01, 0.66, 0.54, 0.29, 0.17, 0.11, 0.07, 0.03, 0.69, 0.94, 0.11, 1.53, 0.56, 0.19, 0.13, 1.08, 0.37, 0.39, 0, 0], "ti": [[["长", 0.61], ["计算", 0.111], ["当然", 0.071]], [["长", 0.933], ["一个", 0.057], ["矩", 0.002]], [["方形", 0.999], ["方", 0.001], ["和", 0.0]], [["的", 0.951], ["面积", 0.046], ["（", 0.003]], [["面积", 1.0], ["总面积", 0.0], ["体积", 0.0]], [["，", 0.473], ["通常", 0.217], ["可以通过", 0.055]], [["通常", 0.205], ["可以", 0.131], ["首先", 0.083]], [["需要", 0.263], ["使用", 0.146], ["有两种", 0.134]], [["知道", 0.712], ["使用", 0.039], ["以下", 0.037]], [["长", 0.806], ["两个", 0.046], ["其", 0.039]], [["和", 0.913], ["方形", 0.067], ["（", 0.008]], [["宽", 0.998], ["高", 0.001], ["宽度", 0.0]], [["这两个", 0.346], ["的", 0.316], ["。", 0.162]], [["尺寸", 0.275], ["维度", 0.267], ["参数", 0.077]], [["。", 0.917], ["的", 0.035], ["，", 0.025]], [["面积", 0.463], ["长", 0.186], ["下面", 0.043]], [["的", 0.74], ["计算", 0.088], ["公式", 0.039]], [["计算", 0.903], ["公式", 0.09], ["定义", 0.002]], [["是", 0.662], ["为", 0.155], ["通常是", 0.034]], [["：\n\n", 0.498], ["：", 0.223], ["长", 0.161]], [["\\[", 0.922], ["面积", 0.05], ["\\", 0.016]], [[" \\", 0.719], [" �", 0.207], [" A", 0.028]], [["text", 1.0], ["mathrm", 0.0], [",", 0.0]], [["{", 1.0], ["{{", 0.0], ["{\"", 0.0]]], "tb": [[["您好", 0.142], ["你好", 0.075], ["对不起", 0.055]], [["长", 0.431], ["一个", 0.113], ["矩", 0.074]], [["方形", 0.979], ["方", 0.013], ["和", 0.003]], [["的", 0.73], ["面积", 0.251], ["（", 0.007]], [["面积", 0.99], ["周", 0.002], ["总面积", 0.002]], [["，", 0.302], ["需要", 0.096], ["很简单", 0.088]], [["需要", 0.203], ["可以", 0.159], ["首先", 0.045]], [["需要", 0.313], ["使用", 0.122], ["有两种", 0.065]], [["知道", 0.694], ["以下", 0.09], ["先", 0.019]], [["长", 0.64], ["它的", 0.093], ["两个", 0.041]], [["和", 0.95], ["与", 0.014], ["方形", 0.013]], [["宽", 0.965], ["高", 0.025], ["高的", 0.006]], [["。", 0.536], ["的", 0.149], ["这两个", 0.077]], [["参数", 0.401], ["数值", 0.065], ["变量", 0.058]], [["。", 0.807], ["。\n", 0.065], ["，", 0.061]], [["假设", 0.09], ["你可以", 0.087], ["长", 0.056]], [["的", 0.314], ["可以用", 0.115], ["公式", 0.11]], [["计算", 0.635], ["公式", 0.335], ["单位", 0.006]], [["是", 0.479], ["为", 0.308], ["如下", 0.083]], [["：", 0.377], ["长", 0.19], ["：\n", 0.101]], [["\\[", 0.54], ["面积", 0.251], ["\\", 0.045]], [[" \\", 0.916], [" A", 0.038], [" �", 0.015]], [["text", 1.0], ["mathrm", 0.0], [",", 0.0]], [["{", 1.0], ["{{", 0.0], [" {", 0.0]]]}], "chat": [0.057, 0.097, 0.12, 0.144, 0.165, 0.19, 0.198, 0.2, 0.196, 0.22, 0.222, 0.23, 0.238, 0.241, 0.244, 0.239, 0.238, 0.226, 0.216, 0.214, 0.222, 0.221, 0.214, 0.228, 0.349], "plain": [0.058, 0.086, 0.095, 0.112, 0.122, 0.129, 0.14, 0.141, 0.144, 0.148, 0.148, 0.153, 0.164, 0.167, 0.165, 0.172, 0.17, 0.163, 0.156, 0.158, 0.16, 0.155, 0.14, 0.153, 0.188]}/*END*/;
+DEMOS['ch15-kl'] = (st) => {
+  const peak = (i) => CH15.kl[i].kl.indexOf(Math.max(...CH15.kl[i].kl)); let q = 0; let k = peak(0); const line = say(); const rowBox = h('div', { style: 'display:flex;flex-wrap:wrap;gap:6px;margin:14px 0 18px' }); const vis = (t) => (t.startsWith('<|') ? '结束' : t.replace(/\n/g, '⏎').replace(/^ /, '␣') || '␣');
+  const cv = canvas((box, W) => {
+    const slim = W < 520; const D = CH15.kl[q]; const H = slim ? 236 : 124; const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, style: 'fill:var(--ink);font-size:14px', role: 'img', 'aria-label': '两个模型在这一格最想写的三个 token' });
+    [['底座', D.tb[k], 'var(--s2)'], ['对话版', D.ti[k], 'var(--s1)']].forEach(([n, a, c], j) => {
+      const w = slim ? W : (W - 28) / 2; const x = slim ? 0 : j * (w + 28); const y = slim ? j * 118 : 0; g.append(s('text', { x, y: y + 16, 'font-weight': 600, text: `${n}在这一格最想写` }));
+      a.forEach(([t, p], i) => { const yy = y + 28 + i * 29; const bx = x + 92; g.append(s('text', { x, y: yy + 16, text: vis(t).slice(0, 8) }), s('rect', { x: bx, y: yy, width: Math.max(2, p * (w - 92 - 50)), height: 22, rx: 5, style: `fill:${c}` }), s('text', { x: bx + p * (w - 142) + 7, y: yy + 16, text: p < 0.01 ? '<1%' : pct(p) })); });
+    });
+    box.append(g);
+  });
+  const draw = () => {
+    const D = CH15.kl[q]; rowBox.textContent = '';
+    D.tok.forEach((t, i) => { const v = D.kl[i]; rowBox.append(h('button', { type: 'button', 'aria-pressed': i === k ? 'true' : 'false', 'aria-label': `第 ${i + 1} 个 token ${vis(t)}，KL ${v.toFixed(2)}`, style: `font:inherit;font-size:16px;color:var(--ink);padding:7px 9px;min-width:36px;border-radius:8px;border:2px solid ${i === k ? 'var(--ink)' : 'transparent'};background:color-mix(in oklab, var(--s1) ${Math.round(6 + 64 * Math.min(1, v / 3))}%, var(--bg))`, text: vis(t), on: { click: () => { k = i; draw(); } } })); });
+    cv.redraw(); line.textContent = `第 ${k + 1} 个 token“${vis(D.tok[k])}”，KL = ${D.kl[k].toFixed(2)}。${D.kl[k] < 0.1 ? '两个模型的猜测几乎一样。' : D.kl[k] < 0.8 ? '两个模型的猜测有些差别。' : '两个模型的猜测差别很大。'}`;
+  };
+  st.append(ctl(seg('选一个问题', CH15.kl.map((d, i) => [i, d.q]), q, (v) => { q = v; k = peak(v); draw(); })), rowBox, cv, line, prov('Qwen2.5-0.5B 底座和对话版的真实输出。颜色越深，两个模型对这一格的猜测差得越多，KL 到 3 时颜色最深（算的是 KL(对话版‖底座)）；⏎ 是换行，“结束”表示写到这里就停。')); draw();
+};
+DEMOS['ch15-layers'] = (st) => {
+  let m = 'chat'; let k = 24; const line = say(); const N = { chat: '回答问题时', plain: '读普通句子时' };
+  const cv = canvas((box, W) => {
+    const H = 268; const l = 40; const b = 44; const t = 16; const top = 0.1 * Math.ceil(10 * Math.max(...CH15.chat.slice(1), ...CH15.plain.slice(1))); const cw = (W - l - 6) / 24; const Y = (v) => H - b - v / top * (H - b - t); const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, style: 'fill:var(--ink);font-size:13.5px', role: 'img', 'aria-label': `${N[m]}，每一层的状态改变了多少` });
+    for (let i = 0; i <= 2; i += 1) { const v = top * i / 2; g.append(s('line', { x1: l, x2: W, y1: Y(v), y2: Y(v), style: 'stroke:var(--hair)' }), s('text', { x: l - 6, y: Y(v) + 5, 'text-anchor': 'end', text: pct(v) })); }
+    CH15[m].forEach((v, i) => { if (!i) return; const x = l + (i - 1) * cw; const on = i === k; g.append(s('rect', { x: x + 1.5, y: Y(v), width: cw - 3, height: H - b - Y(v), rx: 4, style: `fill:${on ? 'var(--s1)' : 'color-mix(in oklab, var(--s1) 36%, var(--bg))'}` })); if (i === 1 || i % 4 === 0) g.append(s('text', { x: x + cw / 2, y: H - b + 18, 'text-anchor': 'middle', 'font-weight': on ? 600 : null, text: String(i) })); });
+    g.append(s('text', { x: (l + W) / 2, y: H - 5, 'text-anchor': 'middle', text: '第几层' })); const hit = s('rect', { x: l, y: 0, width: W - l, height: H - b, fill: 'transparent', style: 'cursor:pointer;touch-action:pan-y' });
+    const go = (e) => { const r = g.getBoundingClientRect(); const n = clamp(Math.floor(((e.clientX - r.left) * W / r.width - l) / cw) + 1, 1, 24); if (n !== k) { k = n; draw(); } }; hit.addEventListener('pointerdown', go); hit.addEventListener('pointermove', (e) => { if (e.buttons || e.pointerType === 'mouse') go(e); }); g.append(hit); box.append(g);
+  });
+  const draw = () => { cv.redraw(); line.textContent = `第 ${k} 层，${N[m]}，状态改变了 ${pct(CH15[m][k])}。`; };
+  st.append(ctl(seg('给两个模型读什么', [['chat', '对话版写的回答'], ['plain', '普通句子']], m, (v) => { m = v; draw(); })), cv, line, prov('Qwen2.5-0.5B 底座和对话版读完全相同的 token。改变量 = 两个模型状态之差的长度 ÷ 底座状态的长度，对所有 token 取平均。第 24 层取的是最后归一化之后的状态。')); draw();
+};
+
+}
+{ /* ch2.js */
+/* What GPT-2 small guesses at each place of one sentence: lab/ch2_ch56.py */
+DEMOS['ch2-shift'] = (st) => {
+  const W0 = ['She', 'drank', 'a', 'cup', 'of', 'tea', '.'];
+  const Q = [[0.000027, 3304, [[',', 0.0308], ['is', 0.0291], ["'s", 0.0284], ['.', 0.0276]]], [0.1952, 1, [['a', 0.1952], ['the', 0.0642], ['too', 0.046], [',', 0.0368]]], [0.0363, 5, [['lot', 0.2881], ['glass', 0.0848], ['little', 0.0371], ['few', 0.0367]]], [0.9169, 1, [['of', 0.9169], ['and', 0.0138], ['ful', 0.0102], [',', 0.0082]]], [0.2111, 2, [['coffee', 0.3201], ['tea', 0.2111], ['water', 0.0506], ['wine', 0.0307]]], [0.083, 3, [['and', 0.2339], [',', 0.1321], ['.', 0.083], ['with', 0.0704]]]];
+  let k = 4; const line = say(); const few = (p) => pct(p, p < 0.001 ? 3 : 0);
+  const cv = canvas((box, W) => {
+    const H = 268; const n = W0.length; const gap = W < 480 ? 4 : 8; const cw = (W - gap * (n - 1)) / n; const X = (i) => i * (cw + gap);
+    const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': `读到 ${W0[k]}，要猜 ${W0[k + 1]}` });
+    W0.forEach((t, i) => {
+      const read = i <= k; const ans = i === k + 1; const b = s('g', { style: i < n - 1 ? 'cursor:pointer' : null, opacity: read || ans ? 1 : 0.35 }); if (i < n - 1) b.addEventListener('click', () => pick(i));
+      b.append(s('rect', { x: X(i) + 1, y: 24, width: cw - 2, height: 34, rx: 8, style: ans ? 'fill:none;stroke:var(--s2)' : `fill:${read ? 'color-mix(in oklab, var(--s1) 20%, var(--bg))' : 'var(--tint)'}`, 'stroke-width': ans ? 2 : null }), s('text', { x: X(i) + cw / 2, y: 46, 'text-anchor': 'middle', class: read || ans ? 'b' : null, style: W < 480 ? 'font-size:13px' : null, text: t })); g.append(b);
+    });
+    g.append(s('text', { x: 0, y: 14, class: 'b', style: 'fill:var(--s1)', text: '题目：读到这里' }), s('text', { x: k >= 4 ? X(k + 1) + cw : X(k + 1), y: 78, class: 'b', 'text-anchor': k >= 4 ? 'end' : null, style: 'fill:var(--s2)', text: '答案：原文的下一个' }));
+    g.append(s('text', { x: 0, y: 108, text: '模型猜的前四名' })); const [p, r, top] = Q[k]; const rows = top.map(([t, v], i) => [i + 1, t, v]); if (r > 4) rows.push([r, W0[k + 1], p]);
+    const x0 = W < 480 ? 122 : 150; const full = W - x0 - 66;
+    rows.forEach(([no, t, v], i) => { const y = 132 + i * 28; const on = no === r; g.append(s('text', { x: 0, y: y + 5, text: `第 ${no}` }), s('text', { x: x0 - 10, y: y + 5, 'text-anchor': 'end', class: 'b', text: t }), s('rect', { x: x0, y: y - 9, width: Math.max(2, v * full), height: 18, rx: 4, style: `fill:${on ? 'var(--s2)' : 'color-mix(in oklab, var(--ink2) 35%, var(--bg))'}` }), s('text', { x: x0 + Math.max(2, v * full) + 8, y: y + 5, class: on ? 'b' : null, text: few(v) })); });
+    box.append(g);
+  });
+  const bar = seg('读到哪里', W0.slice(0, 6).map((t, i) => [i, t]), k, (v) => pick(v));
+  function pick(v) { k = v; bar.set(v); cv.redraw(); const [p, r] = Q[k]; line.textContent = `题目是“${W0.slice(0, k + 1).join(' ')}”，答案是“${W0[k + 1]}”。模型给答案的概率是 ${few(p)}，在 50257 个 token 里排第 ${r}。`; }
+  st.append(ctl(bar), cv, line, prov('GPT-2 small 的真实输出。')); pick(k);
+};
+/* A 0.6M-parameter character model trained from random numbers on paper texts: lab/ch2_tiny.py */
+DEMOS['ch2-grow'] = (st) => {
+  const R = /*TINY*/[[0, 4.648, "The model rg}A)Tfg+rhR[3I`Plrnw7*12HX8*7U.pC&%\\9si0#FMYfQ'NJ`XhvPYcwh_3B: \n4ygYO"], [10, 3.832, "The model rg}A)Tfg+rhei3I plrn v*12HX8*gU.ptt%\\9si0#FMYfQ NJ`ah PY wh,3m: \n4ygYO"], [30, 2.952, "The model rgolaf glrhe te plrn ven2 ang s.ltt thsiseg of t taah an whhe s teygir"], [100, 2.592, "The model rgowe tisore ton len t 12 alace. ton Meisemare titath an whe me te fio"], [200, 2.436, "The model rant The ricitinglen t 120. age. the Msis maren ation an whe mppe ager"], [300, 2.246, "The model reow ffilricition rext 120 and . . Oursis mare the alsey whe more al w"], [500, 1.958, "The model rewn for remodels rewvents and eprons sis the a sublisty whis sumby th"], [750, 1.787, "The model reward gidening plenge model corprovide. There the accau when suppage "], [1000, 1.698, "The model reward grounition rewards a greepts the set of the also chard d to gen"], [1500, 1.624, "The model reward grounded plende the processing sizemers that have when superfor"], [2000, 1.534, "The model reward ground world words are selection. There the also changes to gen"]]/*END*/;
+  let k = 0; const line = say(); const out = h('div', { style: 'font-family:ui-monospace,Menlo,monospace;font-size:15px;line-height:1.7;background:var(--tint);border-radius:10px;padding:12px 14px;overflow-wrap:anywhere;min-height:5.2em;margin-bottom:12px' });
+  const cv = canvas((box, W) => { const max = R[R.length - 1][0]; const xs = (v) => Math.log10(v + 10);
+    lines(box, W, { h: 236, x: [0, max], y: [1, 5], xs, yt: [1, 2, 3, 4, 5], yf: (v) => String(v), xt: [0, 30, 100, 300, 1000, 3000].filter((v) => v <= max), xf: String, xh: (v) => `第 ${v} 步`, yh: (v) => v.toFixed(2), xl: '训练了多少步', alt: '损失随训练步数下降', series: [{ n: '损失', c: 'var(--s1)', p: R.map((r) => [r[0], r[1]]), dots: true }], marks: [{ x: R[k][0], y: R[k][1], c: 'var(--s2)' }] }); });
+  const draw = () => { out.textContent = ''; const t = R[k][2]; out.append(h('b', { text: 'The model ' }), t.slice(10).replace(/\n/g, ' ')); line.textContent = `第 ${R[k][0]} 步，没见过的论文上，每个字符的平均损失是 ${R[k][1].toFixed(2)}。橙点是现在的位置，灰框里是这时的续写。`; cv.redraw(); };
+  st.append(ctl(slider('训练进度', { min: 0, max: R.length - 1, step: 1, value: 0, fmt: (v) => `第 ${R[v][0]} 步` }, (v) => { k = v; draw(); })), cv, line, out, prov('真实训练的结果。模型有约 60 万个参数，每个 token 是一个字符，从随机数开始，读一百多篇英文论文。损失量在另外 10 篇没用来训练的论文上。横轴按倍数拉开。')); draw();
 };
 
 }
@@ -1170,6 +1178,33 @@ DEMOS['ch29-dose'] = (st) => {
 };
 
 }
+{ /* ch3.js */
+/* The same short chat sent round after round, in two published templates */
+DEMOS['ch3-turns'] = (st) => {
+  const M = [['system', '你是写作助手。'], ['user', '帮我写一封请假邮件。'], ['assistant', '老师您好，我想明天请假。'], ['user', '改成后天。'], ['assistant', '老师您好，我想后天请假。'], ['user', '再加一句谢谢。']];
+  const T = { q: { open: (r) => `<|im_start|>${r}\n`, end: '<|im_end|>\n', pre: '' }, l: { open: (r) => `<|start_header_id|>${r}<|end_header_id|>\n\n`, end: '<|eot_id|>', pre: '<|begin_of_text|>' } };
+  let k = 1; let f = 'q'; const out = say(); const pre = h('div', { style: 'font:14px/1.95 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;background:var(--tint);border-radius:12px;padding:12px 14px;min-height:300px;margin-bottom:14px' });
+  const mk = (t) => h('span', { style: 'color:color-mix(in oklab, var(--s2) 72%, var(--ink))', text: t.replace(/\n/g, '⏎\n') });
+  const draw = () => { pre.textContent = ''; const t = T[f]; const n = 2 * k; if (t.pre) pre.append(mk(t.pre));
+    M.slice(0, n).forEach(([r, x], i) => pre.append(mk(t.open(r)), h('span', { style: i === n - 1 ? 'font-weight:650;background:color-mix(in oklab, var(--s1) 24%, var(--bg));border-radius:5px;padding:1px 3px' : null, text: x }), mk(t.end)));
+    pre.append(mk(t.open('assistant')), h('b', { style: 'color:var(--s1)', text: '模型从这里接着写' }));
+    out.textContent = k === 1 ? '第 1 次提问：送进去系统的一条和用户的一条。' : `第 ${k} 次提问：前面 ${n - 1} 条消息全部重新送一遍，最后才是用户的新话（蓝底）。`; };
+  st.append(ctl(seg('第几次提问', [[1, '第 1 次提问'], [2, '第 2 次'], [3, '第 3 次']], k, (v) => { k = v; draw(); }), seg('哪家的模板', [['q', 'Qwen 2.5'], ['l', 'Llama 3']], f, (v) => { f = v; draw(); })), pre, out, prov('橙色是模板加的标记，⏎ 是换行。对话是编的，标记是两家模型公开的写法。')); draw();
+};
+/* Which tokens are graded. Same tokens as the walk above (lab/walk_chatwrap.py) */
+DEMOS['ch3-mask'] = (st) => {
+  const S = [['系统', ['<|im_start|>', 'system', '⏎', '你是', '写作', '助手', '。', '<|im_end|>', '⏎']], ['用户', ['<|im_start|>', 'user', '⏎', '帮我', '写', '一封', '请假', '邮件', '。', '<|im_end|>', '⏎']], ['助手', ['<|im_start|>', 'assistant', '⏎', '老师', '您好', '，', '我想', '明天', '请假', '。', '<|im_end|>', '⏎']]];
+  const A = S.flatMap(([w, m], r) => m.map((t, i) => ({ t, w, r, i, end: i === m.length - 2 }))); let mode = 'ok'; let k = 19 + 5; const box = h('div', {}); const out = say(); const how = say();
+  k = A.findIndex((a) => a.t === '明天'); const on = (a, j) => (mode === 'all' ? j > 0 : a.r === 2 && a.i >= 3 && a.i <= 10 && !(mode === 'noend' && a.end));
+  const draw = () => { box.textContent = ''; let j = 0;
+    S.forEach(([w, m]) => { const row = h('div', { style: 'display:flex;flex-wrap:wrap;gap:5px;margin:0 0 12px;align-items:center' }, h('span', { style: 'flex:0 0 100%;font-size:13px;color:var(--ink2)', text: w }));
+      m.forEach(() => { const n = j; const a = A[n]; const hit = on(a, n); row.append(h('button', { type: 'button', 'aria-pressed': n === k ? 'true' : 'false', style: `min-height:36px;min-width:30px;padding:3px 7px;border:0;border-radius:8px;font:14px/1.5 var(--sans);color:var(--ink);cursor:pointer;background:${hit ? 'color-mix(in oklab, var(--s1) 32%, var(--bg))' : 'var(--tint)'};box-shadow:${n === k ? '0 0 0 2px var(--ink)' : 'none'}`, text: a.t, on: { click: () => { k = n; draw(); box.querySelectorAll('button')[n].focus({ preventScroll: true }); } } })); j += 1; }); box.append(row); });
+    const a = A[k]; const n = A.filter(on).length; out.textContent = k === 0 ? '第 1 格前面没有内容，没有东西可猜。' : `选中“${a.t}”：模型读完前面 ${k} 格，猜第 ${k + 1} 格。${on(a, k) ? '猜得准不准，计入损失。' : '猜得准不准，都不计入损失。'}`;
+    how.textContent = `${A.length} 格里有 ${n} 格算损失。` + { ok: '模型只练习写回答，也练习在写完时停下。', all: '用户的话也算进去，模型会同时练习替用户提问。', noend: '回答后面的 <|im_end|> 没有算，模型没有练习过在哪里停。' }[mode]; };
+  st.append(ctl(seg('哪些格算损失', [['ok', '只算回答和结束标记'], ['noend', '漏掉结束标记'], ['all', '全部都算']], mode, (v) => { mode = v; draw(); })), box, how, out, prov('蓝色的格算损失。切法来自 Qwen2.5 的分词器。')); draw();
+};
+
+}
 { /* ch30.js */
 /* ch30 : what a decoder's reward sees, and what a flagging rule catches. Toy numbers, worked out here from the formulas in the text. */
 DEMOS['ch30-bottleneck'] = (st) => {
@@ -1207,16 +1242,16 @@ DEMOS['ch30-flag'] = (st) => {
   const base = () => 1 - (1 - f) ** n; const seen = (z) => 1 - (1 - z) * (1 - base());
   const cv = canvas((bx, w) => {
     const a0 = bin(N, base()); const p = []; for (let z = 0; z <= 0.4001; z += 0.02) p.push([+z.toFixed(2), hit(N, a0, seen(z))]);
-    lines(bx, w, { h: 250, xs: id, x: [0, 0.4], y: [0, 1], xt: [0, 0.1, 0.2, 0.3, 0.4], yt: [0, 0.5, 1], xf: (v) => pct(v), yf: (v) => pct(v), xl: '真正露馅的对话占多少', alt: '被判“有问题”的概率，随真正露馅的对话比例上升', series: [{ n: '判为有问题', c: 'var(--s1)', p }], marks: [{ x: q, y: hit(N, a0, seen(q)), c: 'var(--s2)' }] });
+    lines(bx, w, { h: 250, xs: id, x: [0, 0.4], y: [0, 1], xt: [0, 0.1, 0.2, 0.3, 0.4], yt: [0, 0.5, 1], xf: (v) => pct(v), yf: (v) => pct(v), xl: '真正表现出偏心的对话占多少', alt: '被判“有问题”的概率，随真正表现出偏心的对话比例上升', series: [{ n: '判为有问题', c: 'var(--s1)', p }], marks: [{ x: q, y: hit(N, a0, seen(q)), c: 'var(--s2)' }] });
   });
   const draw = () => {
     const p0 = base(); const a0 = bin(N, p0); const clean = hit(N, a0, p0); const bad = hit(N, a0, seen(q));
     nums.show([[pct(p0, 1), '好模型的对话被标记'], [pct(seen(q), 1), '坏模型的对话被标记'], [pct(clean, clean < 0.1 ? 1 : 0), '冤枉一个好模型'], [pct(bad), '抓到这个坏模型']]);
     line.textContent = clean > 0.05 ? `规则是“标记率达到原模型两倍”。每组只有 ${N} 段对话时，两个一样好的模型也有 ${pct(clean)} 的机会撞上这条线。` : `每组 ${N} 段对话时，好模型很少被冤枉。`;
-    line2.textContent = q < p0 / Math.max(1e-9, 1 - p0) ? `坏模型露馅的次数还不到原模型的误报那么多，标记率到不了两倍，${bad < 0.5 ? '多半会漏掉。先压低误报，才看得见它。' : '能不能抓到要看运气。'}` : '坏模型露馅的次数超过了误报，标记率平均能过两倍线。';
+    line2.textContent = q < p0 / Math.max(1e-9, 1 - p0) ? `坏模型表现出偏心的次数还不到原模型的误报那么多，标记率到不了两倍，${bad < 0.5 ? '多半会漏掉。先压低误报，才看得见它。' : '能不能抓到要看运气。'}` : '坏模型表现出偏心的次数超过了误报，标记率平均能过两倍线。';
     cv.redraw();
   };
-  st.append(ctl(slider('每读一处的误报率', { min: 0, max: 0.004, step: 0.0002, value: f, fmt: (v) => pct(v, 2) }, (v) => { f = v; draw(); }), slider('每段对话读几处', { min: 1, max: 400, step: 1, value: n }, (v) => { n = v; draw(); }), slider('每组几段对话', { min: 20, max: 300, step: 10, value: N }, (v) => { N = v; draw(); }), slider('真正露馅的对话', { min: 0, max: 0.4, step: 0.02, value: q, fmt: (v) => pct(v) }, (v) => { q = v; draw(); })), nums, cv, line, line2, prov('按二项分布计算，假设各处读数互相独立。实际的读数彼此相像，真实的误报会比这里更难预料。'));
+  st.append(ctl(slider('每读一处的误报率', { min: 0, max: 0.004, step: 0.0002, value: f, fmt: (v) => pct(v, 2) }, (v) => { f = v; draw(); }), slider('每段对话读几处', { min: 1, max: 400, step: 1, value: n }, (v) => { n = v; draw(); }), slider('每组几段对话', { min: 20, max: 300, step: 10, value: N }, (v) => { N = v; draw(); }), slider('真正表现出偏心的对话', { min: 0, max: 0.4, step: 0.02, value: q, fmt: (v) => pct(v) }, (v) => { q = v; draw(); })), nums, cv, line, line2, prov('按二项分布计算，假设各处读数互相独立。实际的读数彼此相像，真实的误报会比这里更难预料。'));
   draw();
 };
 
@@ -1602,7 +1637,7 @@ const CH35_REPOS = [
 ];
 
 DEMOS['ch35-map'] = (st) => {
-  const tasks = [['all', '全部'], ['eval', '评测'], ['train', '训练'], ['serve', '跑模型'], ['mi', '看内部'], ['agent', '智能体'], ['data', '造数据'], ['repro', '复现'], ['hci', '用户研究']];
+  const tasks = [['all', '全部'], ['eval', '评测'], ['train', '训练'], ['serve', '跑模型'], ['mi', '看内部'], ['agent', '智能体'], ['data', '造数据'], ['repro', '复现'], ['hci', '做界面']];
   const layers = ['数据', '最小实现', '复现型', '推理', '评测', '可解释性', '智能体'];
   let task = 'hci'; let open = 'mini-swe-agent';
   const list = h('div', { style: 'margin-top:14px' }); const card = h('div', { style: 'margin-top:16px;padding:16px 18px;border-radius:14px;background:var(--bg);border:1px solid var(--line)', 'aria-live': 'polite' }); const line = say();
@@ -1692,16 +1727,16 @@ DEMOS['ch36-kl'] = (st) => {
     const P = xs.map((x) => [x, Math.exp(lp(x))]); const Q = xs.map((x) => [x, Math.exp(LN(x, mu, sd))]);
     const F = xs.map((x) => [x, Math.exp(lp(x)) * (lp(x) - LN(x, mu, sd))]); const R = xs.map((x) => [x, Math.exp(LN(x, mu, sd)) * (LN(x, mu, sd) - lp(x))]);
     const base = { h: 260, xs: id, x: [-6, 6], xt: [-6, -4, -2, 0, 2, 4, 6], xtn: [-6, -3, 0, 3, 6], xf: (v) => ch36num(v, Number.isInteger(v) ? 0 : 1), xl: '各种写法排成一条线（示意）' };
-    if (view === 'shape') lines(box, w, { ...base, y: [0, 0.8], yt: [0, 0.4, 0.8], yf: (v) => v.toFixed(1), yh: (v) => v.toFixed(3), alt: '目标分布有两座山，学生是一座山', series: [{ n: '目标 p', c: 'var(--s2)', p: P, dash: '7 5' }, { n: '学生 q', c: 'var(--s1)', p: Q }] });
+    if (view === 'shape') lines(box, w, { ...base, y: [0, 0.8], yt: [0, 0.4, 0.8], yf: (v) => v.toFixed(1), yh: (v) => v.toFixed(3), alt: '目标分布有两个峰，学生只有一个峰', series: [{ n: '目标 p', c: 'var(--s2)', p: P, dash: '7 5' }, { n: '学生 q', c: 'var(--s1)', p: Q }] });
     else lines(box, w, { ...base, y: [-0.5, 2], yt: [-0.5, 0, 0.5, 1, 1.5, 2], yf: (v) => ch36num(v, 1), yh: (v) => ch36num(v, 2), alt: '两种 KL 在每个位置上的贡献', series: [{ n: '正向，每处的贡献', c: 'var(--s2)', p: F, dash: '7 5' }, { n: '反向，每处的贡献', c: 'var(--s1)', p: R }] });
   });
   const leg = h('div', {});
   const draw = () => {
     const [f, r] = kl(mu, sd); const show = (v) => (v > 50 ? '大于 50' : ch36num(v, 2));
-    nums.show([[show(f), '正向 KL(p‖q)：目标有的，学生漏了多少'], [show(r), '反向 KL(q‖p)：学生写的，目标认不认']]);
-    leg.replaceChildren(view === 'shape' ? legend([['目标 p，两座山', 'var(--s2)', false, true], ['学生 q，只有一座山', 'var(--s1)']]) : legend([['正向 KL 的来源', 'var(--s2)', false, true], ['反向 KL 的来源', 'var(--s1)']]));
+    nums.show([[show(f), '正向 KL(p‖q)：目标常写的，学生漏了多少'], [show(r), '反向 KL(q‖p)：学生写了多少目标几乎不写的内容']]);
+    leg.replaceChildren(view === 'shape' ? legend([['目标 p，两个峰', 'var(--s2)', false, true], ['学生 q，只有一个峰', 'var(--s1)']]) : legend([['正向 KL 的来源', 'var(--s2)', false, true], ['反向 KL 的来源', 'var(--s1)']]));
     const onOne = Math.abs(Math.abs(mu) - 2.5) < 0.45 && sd < 1; const wide = Math.abs(mu) < 0.5 && sd > 1.7;
-    line.textContent = onOne ? '学生压在一座山上。反向 KL 很小，正向 KL 很大：另一座山完全漏掉了。' : (wide ? '学生摊开，盖住两座山。正向 KL 很小，但中间的空地也分到了概率，反向 KL 因此变大。' : '拖动两个滑块，或者按上面的按钮，让学生从同一个起点（中心 −1，宽度 1.4）出发自己走。');
+    line.textContent = onOne ? '学生只覆盖了一个峰。反向 KL 很小；正向 KL 很大，因为另一个峰的概率接近 0。' : (wide ? '学生很宽，盖住了两个峰。正向 KL 很小；中间目标几乎不写的地方也分到了概率，所以反向 KL 变大。' : '拖动两个滑块，或者按上面的按钮，让学生从同一个起点（中心 −1，宽度 1.4）开始训练。');
     cv.redraw();
   };
   const sm = slider('学生的中心', { min: -4, max: 4, step: 0.05, value: mu, fmt: (v) => ch36num(v, 2) }, (v) => { mu = v; draw(); });
@@ -1714,7 +1749,7 @@ DEMOS['ch36-kl'] = (st) => {
       if (k > 90 || !st.isConnected) clearInterval(timer);
     }, 40); };
   const stop = () => clearInterval(timer); sm.addEventListener('pointerdown', stop); ss.addEventListener('pointerdown', stop);
-  st.append(ctl(sm, ss), ctl(button('沿正向 KL 下山', () => go(0)), button('沿反向 KL 下山', () => go(1)), seg('看什么', [['shape', '看形状'], ['where', '看罚在哪里']], view, (v) => { view = v; draw(); })), leg, nums, cv, line, prov('数值积分。目标是两座等高的山，中心在 −2.5 和 2.5；学生只能是一座山。'));
+  st.append(ctl(sm, ss), ctl(button('用正向 KL 训练', () => go(0)), button('用反向 KL 训练', () => go(1)), seg('看什么', [['shape', '看形状'], ['where', '看罚在哪里']], view, (v) => { view = v; draw(); })), leg, nums, cv, line, prov('数值积分。目标是两个等高的峰，中心在 −2.5 和 2.5；学生只有一个峰。'));
   draw();
 };
 
@@ -1726,16 +1761,16 @@ DEMOS['ch36-is'] = (st) => {
   const kept = () => { if (!cap) return 1; const S = s0 * Math.sqrt(T); const a = (Math.log(cap) + S * S / 2) / S; return phi(a - S) + cap * (1 - phi(a)); };
   const cv = canvas((box, w) => {
     const v = val(); const sum = v.reduce((a, b) => a + b, 0); const q = v.map((x) => x / sum).sort((a, b) => b - a); const top = Math.max(q[0], 0.06); const H = 230; const l = 46; const b = 30; const t = 14; const bw = (w - l - 8) / N;
-    const g = s('svg', { class: 'plot', viewBox: `0 0 ${w} ${H}`, height: H, role: 'img', 'aria-label': '64 份回答各占多大分量，从大到小排列' });
+    const g = s('svg', { class: 'plot', viewBox: `0 0 ${w} ${H}`, height: H, role: 'img', 'aria-label': '64 份回答各占多少权重，从大到小排列' });
     [0, 0.5, 1].forEach((f) => { const y = H - b - f * (H - b - t); g.append(s('line', { class: 'grid', x1: l, x2: w - 8, y1: y, y2: y }), s('text', { x: l - 6, y: y + 4, 'text-anchor': 'end', text: pct(f * top, top < 0.1 ? 1 : 0) })); });
     q.forEach((x, i) => { const hh = x / top * (H - b - t); g.append(s('rect', { x: l + i * bw + 0.5, y: H - b - hh, width: Math.max(1, bw - 1), height: Math.max(0.6, hh), fill: i === 0 ? 'var(--s2)' : 'var(--s1)' })); });
-    const eq = H - b - (1 / N) / top * (H - b - t); g.append(s('line', { x1: l, x2: w - 8, y1: eq, y2: eq, stroke: 'var(--ink2)', 'stroke-dasharray': '4 4' }), s('text', { x: w - 8, y: eq - 7, 'text-anchor': 'end', text: '虚线：人人平等时的分量' }), s('text', { x: (l + w) / 2, y: H - 8, 'text-anchor': 'middle', text: '64 份回答，按分量从大到小' }));
+    const eq = H - b - (1 / N) / top * (H - b - t); g.append(s('line', { x1: l, x2: w - 8, y1: eq, y2: eq, stroke: 'var(--ink2)', 'stroke-dasharray': '4 4' }), s('text', { x: w - 8, y: eq - 7, 'text-anchor': 'end', text: '虚线：每份权重相等时的比例' }), s('text', { x: (l + w) / 2, y: H - 8, 'text-anchor': 'middle', text: '64 份回答，按权重从大到小' }));
     box.append(g);
   });
   const draw = () => {
     const v = val(); const a = v.reduce((x, y) => x + y, 0); const b = v.reduce((x, y) => x + y * y, 0); const e = a * a / b; const m = Math.max(...v) / a; const k = kept();
-    nums.show([[e.toFixed(1) + ' 份', '有效样本量，满分 64'], [pct(m), '最重的一份占的分量'], [cap ? pct(1 - k) : '0%', '截断平均丢掉的权重']]);
-    line.textContent = e > 48 ? '几乎每份都在说话，换算很便宜。' : (e > 16 ? '少数几份开始说了算。' : `名义上有 64 份，实际只相当于 ${e.toFixed(1)} 份。`) + (cap && 1 - k > 0.05 ? ` 封顶把噪声压住了，代价是平均有 ${pct(1 - k)} 的权重被切掉，估出来的平均值会偏。` : '');
+    nums.show([[e.toFixed(1) + ' 份', '有效样本量，满分 64'], [pct(m), '权重最大的一份占多少'], [cap ? pct(1 - k) : '0%', '截断平均丢掉的权重']]);
+    line.textContent = e > 48 ? '权重很均匀，几乎每份回答都在起作用。' : (e > 16 ? '结果开始由少数几份回答决定。' : `名义上有 64 份，实际只相当于 ${e.toFixed(1)} 份。`) + (cap && 1 - k > 0.05 ? ` 封顶减小了波动，代价是平均有 ${pct(1 - k)} 的权重被切掉，估出来的平均值会偏。` : '');
     cv.redraw();
   };
   roll();
@@ -1753,13 +1788,13 @@ DEMOS['ch36-tilt'] = (st) => {
   const B = Array.from({ length: 81 }, (_, i) => 10 ** (1.5 - i * 0.0325)); const C = B.map(tilt).map((q) => [kl(q), dot(q, px), dot(q, gd)]);
   const cv = canvas((box, w) => { const q = cur(); const k = kl(q);
     lines(box, w, { h: 250, xs: id, x: [0, 3], y: [-3, 3], xt: [0, 1, 2, 3], yt: [-3, -1.5, 0, 1.5, 3], yf: (v) => ch36num(v, 1), xf: (v) => v.toFixed(Number.isInteger(v) ? 0 : 2), yh: (v) => ch36num(v, 2), xh: (v) => 'KL ' + v.toFixed(2), xl: '离出发点多远：KL(π‖参照)', alt: '替身分一直上升，真实分先升后降', series: [{ n: '替身分', c: 'var(--s1)', p: C.map((c) => [c[0], c[1]]), dash: '7 5' }, { n: '真实分', c: 'var(--s2)', p: C.map((c) => [c[0], c[2]]) }], marks: [{ x: Math.min(k, 3), y: dot(q, px), c: 'var(--s1)' }, { x: Math.min(k, 3), y: dot(q, gd), c: 'var(--s2)' }] }); });
-  const sb = slider('β：缰绳有多紧', { min: -10, max: 15, step: 1, value: 3, fmt: (v) => { const b = 10 ** (v / 10); return b >= 10 ? b.toFixed(0) : b.toFixed(b < 1 ? 2 : 1); } }, (v) => { beta = 10 ** (v / 10); draw(); });
+  const sb = slider('β：约束有多强', { min: -10, max: 15, step: 1, value: 3, fmt: (v) => { const b = 10 ** (v / 10); return b >= 10 ? b.toFixed(0) : b.toFixed(b < 1 ? 2 : 1); } }, (v) => { beta = 10 ** (v / 10); draw(); });
   const sn = slider('n：写几份挑一份', { min: 0, max: 10, step: 1, value: 2, fmt: (v) => String(2 ** v) }, (v) => { n = 2 ** v; draw(); });
   const draw = () => {
     const q = cur(); bars.textContent = '';
     names.forEach((t, i) => bars.append(h('div', { class: 'brow' }, h('span', { class: 'bn' }, t, h('small', { text: `替身给 ${px[i]}，真实 ${ch36num(gd[i], 0)}，原来 ${pct(ref[i])}` })), h('span', { class: 'bt' }, h('i', { style: `width:${(q[i] * 100).toFixed(1)}%;background:${i === 3 ? 'var(--neg)' : 'var(--s1)'}` })), h('span', { class: 'bv', text: pct(q[i], q[i] < 0.1 ? 1 : 0) }))));
     nums.show([[ch36num(dot(q, px), 2), '替身分的平均（出发时 0.75）'], [ch36num(dot(q, gd), 2), '真实分的平均（出发时 0.45）'], [ch36num(kl(q), 2), '离出发点的 KL']]);
-    line.textContent = mode === 'tilt' ? (beta > 8 ? '缰绳很紧，几乎没有动。' : (beta < 0.4 ? '缰绳很松，几乎全押在替身分最高的写法上。' : '每种写法的概率，都乘上了 e 的（替身分 ÷ β）次方，再除以总和。')) : (n === 1 ? '只写一份，就是出发时的分布。' : `写 ${n} 份，交出替身分最高的那份。没有训练，分布也变了。`);
+    line.textContent = mode === 'tilt' ? (beta > 8 ? '约束很强，分布几乎没有变。' : (beta < 0.4 ? '约束很弱，概率几乎全部集中到替身分最高的写法上。' : '每种写法的概率，都乘上了 e 的（替身分 ÷ β）次方，再除以总和。')) : (n === 1 ? '只写一份，就是出发时的分布。' : `写 ${n} 份，交出替身分最高的那份。没有训练，分布也变了。`);
     sb.hidden = mode !== 'tilt'; sn.hidden = mode === 'tilt'; sb.style.display = sb.hidden ? 'none' : ''; sn.style.display = sn.hidden ? 'none' : ''; cv.redraw();
   };
   st.append(ctl(seg('怎样偏向高分', [['tilt', '带 KL 约束地优化'], ['bon', '写 n 份挑一份']], mode, (v) => { mode = v; draw(); }), sb, sn), bars, nums, legend([['替身分', 'var(--s1)', false, true], ['真实分', 'var(--s2)']]), cv, line, prov('虚构的四种写法。曲线是 β 从大到小走过的路，圆点是现在的位置；“写 n 份”走的路略有不同，所以圆点可能不在线上。'));
@@ -1787,8 +1822,8 @@ DEMOS['ch37-loss'] = (st) => {
   });
   const draw = () => {
     const b = BETA[bi]; const m = b * h0; const stop = eps > 0 ? Math.log((1 - eps) / eps) / b : null;
-    nums.show([[pct(sig(m)), '隐式奖励猜对这一对的把握'], [neg(F.dpo[1](m), 2), 'DPO 的推力'], [neg(F.cdpo[1](m), 2), 'cDPO 的推力'], [neg(F.ipo[1](m), 2), 'IPO 的推力']]);
-    out.textContent = `β = ${b}：IPO 想停在分差 ${(0.5 / b).toFixed(1)}；cDPO ${stop === null ? '在 ε = 0 时就是 DPO，没有停的地方' : '想停在 ' + stop.toFixed(1)}；DPO 永远想再大一点。`; cv.redraw();
+    nums.show([[pct(sig(m)), '模型排对这一对的把握'], [neg(F.dpo[1](m), 2), 'DPO 的推力'], [neg(F.cdpo[1](m), 2), 'cDPO 的推力'], [neg(F.ipo[1](m), 2), 'IPO 的推力']]);
+    out.textContent = `β = ${b}：IPO 停在分差 ${(0.5 / b).toFixed(1)}；cDPO ${stop === null ? '在 ε = 0 时就是 DPO，没有停的地方' : '停在 ' + stop.toFixed(1)}；DPO 没有停止点，会一直拉大分差。`; cv.redraw();
   };
   st.append(ctl(seg('看什么', [['loss', '损失'], ['push', '推力']], view, (v) => { view = v; draw(); }), slider('现在的分差', { min: -10, max: 40, step: 0.5, value: h0, fmt: (v) => neg(v, 1) }, (v) => { h0 = v; draw(); }), slider('β', { min: 0, max: 4, step: 1, value: bi, fmt: (v) => String(BETA[v]) }, (v) => { bi = v; draw(); }), slider('cDPO 假设标错的比例 ε', { min: 0, max: 0.4, step: 0.05, value: eps, fmt: (v) => pct(v) }, (v) => { eps = v; draw(); })),
     legend(L.map(([, n, c, d]) => [n, c, false, !!d])), nums, cv, out, prov('按公式直接算的曲线，没有用模型。竖虚线是现在的分差。推力是损失对 β × 分差 求导再取反：正数表示还要把分差拉大，负数表示往回拉。IPO 乘了 β²，好和别的放在一张图里。'));
@@ -1829,7 +1864,7 @@ DEMOS['ch37-split'] = (st) => {
   const draw = () => {
     const b = BETA[bi]; const dpo = share >= 1 ? 1 : sig(Math.log(share / (1 - share)) / b); const ipo = sig((2 * share - 1) / (2 * b)); box.textContent = '';
     box.append(bar('人的选择', '多少人选直接的', share, 'var(--mute)'), bar('DPO', '写直接的机会', dpo, 'var(--s1)'), bar('IPO', '写直接的机会', ipo, 'var(--s3)'), bar('先校准比例', '群体分布的做法', share, 'var(--s2)'));
-    const t = share >= 1 ? '全体一致时，DPO 的最优解是 100%，β 再大也拦不住。' : (Math.abs(share - 0.5) < 0.001 ? '正好对半开时，几种做法都停在对半开。' : (b === 1 ? 'β = 1 时，DPO 的最优解正好把人的比例原样复制出来。' : `${pct(share)} 的多数，用 DPO 练到底会变成 ${pct(dpo, 1)}。`)); out.textContent = `β = ${b}。${t}`;
+    const t = share >= 1 ? '全体一致时，DPO 的最优解是 100%，β 再大也一样。' : (Math.abs(share - 0.5) < 0.001 ? '正好对半开时，几种做法都停在对半开。' : (b === 1 ? 'β = 1 时，DPO 的最优解正好等于人的比例。' : `${pct(share)} 的多数，用 DPO 训练到底会变成 ${pct(dpo, 1)}。`)); out.textContent = `β = ${b}。${t}`;
   };
   st.append(ctl(slider('选“直接”的人占多少', { min: 0.5, max: 1, step: 0.05, value: share, fmt: (v) => pct(v) }, (v) => { share = v; draw(); }), slider('β', { min: 0, max: 5, step: 1, value: bi, fmt: (v) => String(BETA[v]) }, (v) => { bi = v; draw(); })), box, out, prov('按最优解的公式算，没有训练模型。假定只有“直接”和“委婉”两种回答，参照模型写两种的机会各一半，而且一直练到损失最低。真实训练通常会提前停下，放大没有这么极端。'));
   draw();
@@ -2041,6 +2076,39 @@ DEMOS['ch39-budget'] = (st) => {
 };
 
 }
+{ /* ch4.js */
+/* Memory of full training, LoRA and QLoRA for three Llama 2 sizes. Parameter counts are worked out from the published layer sizes; Bytes per number follow ch74: weights and gradients 2, the two Adam records 4 each; the added LoRA weights are kept in 4 bytes, gradients too; 0.5 for the 4-bit base. */
+DEMOS['ch4-mem'] = (st) => {
+  const M = [{ n: '7B', d: 4096, f: 11008, l: 32, kv: 4096 }, { n: '13B', d: 5120, f: 13824, l: 40, kv: 5120 }, { n: '70B', d: 8192, f: 28672, l: 80, kv: 1024 }]; const V = 32000; const r = 16;
+  const all = (m) => m.l * (2 * m.d * m.d + 2 * m.d * m.kv + 3 * m.d * m.f + 2 * m.d) + 2 * V * m.d + m.d; const add = (m) => m.l * r * (2 * 2 * m.d + 2 * (m.d + m.kv) + 3 * (m.d + m.f));
+  let k = 0; let card = 24; const line = say(); const gb = (x) => (x >= 99.5 ? x.toFixed(0) : x.toFixed(1));
+  const rows = () => { const a = 2 * all(M[k]) / 1e9; const b = 4 * add(M[k]) / 1e9; return [['全部训练', a, a, 4 * a], ['LoRA', a + b, b, 2 * b], ['LoRA，底座压到 4 位', a / 4 + b, b, 2 * b]].map((x) => [...x, x[1] + x[2] + x[3]]); };
+  const cv = canvas((box, W) => {
+    const R = rows(); const H = 236; const x1 = W - 74; const S = (x1 - 2) / Math.max(R[0][4], card * 1.08); const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, style: 'fill:var(--ink);font-size:14px', role: 'img', 'aria-label': '三种训练办法各占多少显存' });
+    const cx = card * S; const right = cx > W - 110; g.append(s('line', { x1: cx, x2: cx, y1: 6, y2: H, style: 'stroke:var(--ink)', 'stroke-width': 1.8, 'stroke-dasharray': '5 4' }), s('text', { x: cx + (right ? -6 : 6), y: 14, 'text-anchor': right ? 'end' : 'start', style: 'stroke:var(--bg);stroke-width:4px;paint-order:stroke', text: `一张卡 ${card} GB` }));
+    R.forEach(([n, a, b, c, t], i) => { const y = 46 + i * 64; g.append(s('text', { x: 0, y: y - 6, 'font-weight': 600, style: 'stroke:var(--bg);stroke-width:5px;paint-order:stroke', text: n })); let x = 0; [[a, 'color-mix(in oklab, var(--mute) 50%, var(--bg))'], [b, 'var(--s2)'], [c, 'var(--s1)']].forEach(([v, col]) => { const w = Math.max(1.5, v * S); g.append(s('rect', { x, y, width: w, height: 28, style: `fill:${col}` })); x += w; }); g.append(s('text', { x: x + 7, y: y + 19, 'font-weight': 600, style: 'stroke:var(--bg);stroke-width:5px;paint-order:stroke', text: gb(t) + ' GB' })); });
+    box.append(g);
+  });
+  const draw = () => { cv.redraw(); const R = rows(); const ok = R.filter((x) => x[4] < card).map((x) => x[0]); line.textContent = `Llama-2-${M[k].n}：全部训练要放 ${gb(R[0][4])} GB。LoRA 要训练的数是 ${add(M[k]) >= 1e8 ? (add(M[k]) / 1e8).toFixed(1) + ' 亿' : (add(M[k]) / 1e6).toFixed(0) + '00 万'}个，占原来的 ${(100 * add(M[k]) / all(M[k])).toFixed(2)}%。` + (ok.length ? `${card} GB 的卡放得下：${ok.join('；')}。` : `${card} GB 的卡三种都放不下。`); };
+  st.append(ctl(seg('模型大小', M.map((x, i) => [i, x.n]), k, (v) => { k = v; draw(); }), seg('显卡容量', [[24, '24 GB'], [80, '80 GB']], card, (v) => { card = v; draw(); })), legend([['参数', 'color-mix(in oklab, var(--mute) 50%, var(--bg))', true], ['梯度', 'var(--s2)', true], ['优化器的记录', 'var(--s1)', true]]), cv, line, prov('按 Llama 2 公布的层数和宽度计算。参数和梯度每个数 2 字节，优化器的两个记录各 4 字节，底座压到 4 位时每个参数 0.5 字节。LoRA 取 r = 16，加在每一层的七个矩阵上，新加的参数和梯度用 4 字节。没有算训练时的中间结果，实际要多留几 GB 到几十 GB。')); draw();
+};
+/* A 12 x 12 change rebuilt from r patterns (one column times one row each), by power iteration. Both changes are made up. */
+DEMOS['ch4-rank'] = (st) => {
+  const N = 12; const id = Array.from({ length: N }, (_, i) => i); const q = rng(7); const g0 = () => q() + q() + q() - 1.5;
+  const u = [id.map((i) => Math.sin((i + 1) / 13 * Math.PI)), id.map((i) => (i < 6 ? 1 : -1)), id.map((i) => (i % 4 < 2 ? 1 : -1))]; const v = [id.map((i) => Math.cos(i / 11 * Math.PI)), id.map((i) => (i % 6 < 3 ? 1 : -1)), id.map((i) => (i < 4 || i > 9 ? 1 : -0.6))]; const a = [1.5, 0.8, 0.5];
+  const K = [id.map((i) => id.map((j) => a.reduce((t, x, n) => t + x * u[n][i] * v[n][j], 0) + 0.4 * g0())), id.map(() => id.map(() => 1.6 * g0()))];
+  const parts = K.map((M) => { let L = M.map((x) => x.slice()); const out = []; for (let n = 0; n < N; n += 1) { let b = id.map(() => q() - 0.5); let c; let z = 0; for (let t = 0; t < 400; t += 1) { c = L.map((x) => x.reduce((p, y, j) => p + y * b[j], 0)); b = id.map((j) => c.reduce((p, y, i) => p + y * L[i][j], 0)); z = Math.hypot(...b) || 1; b = b.map((x) => x / z); } c = L.map((x) => x.reduce((p, y, j) => p + y * b[j], 0)); out.push([c, b]); L = L.map((x, i) => x.map((y, j) => y - c[i] * b[j])); } return out; });
+  let k = 0; let r = 1; const line = say(); const make = () => id.map((i) => id.map((j) => parts[k].slice(0, r).reduce((t, [c, b]) => t + c[i] * b[j], 0)));
+  const cv = canvas((box, W) => {
+    const gap = 28; const S = Math.min(230, (W - gap) / 2); const c = S / N; const x0 = (W - 2 * S - gap) / 2; const H = S + 26; const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, style: 'fill:var(--ink);font-size:14px', role: 'img', 'aria-label': '左边是想要的改动，右边是用几种花样拼出来的改动' });
+    [[K[k], '想要的改动'], [make(), `用 ${r} 种花样拼出来的`]].forEach(([M, name], n) => { const x = x0 + n * (S + gap); g.append(s('text', { x: x + S / 2, y: 14, 'text-anchor': 'middle', 'font-weight': 600, text: name })); M.forEach((row, i) => row.forEach((y, j) => g.append(s('rect', { x: x + j * c + 0.5, y: 26 + i * c + 0.5, width: c - 1, height: c - 1, rx: 2, style: `fill:color-mix(in oklab, ${y > 0 ? 'var(--s1)' : 'var(--s2)'} ${Math.min(90, Math.abs(y) / 2.4 * 90).toFixed(0)}%, var(--tint))` })))); });
+    box.append(g);
+  });
+  const draw = () => { const M = make(); let e = 0; let t = 0; K[k].forEach((x, i) => x.forEach((y, j) => { e += (y - M[i][j]) ** 2; t += y * y; })); cv.redraw(); line.textContent = `秩 ${r}：要存 ${2 * N * r} 个数，原来的改动是 ${N * N} 个。拼出来的改动和想要的还差 ${pct(e / t, e / t < 0.095 ? 1 : 0)}。`; };
+  st.append(ctl(slider('秩 r', { min: 0, max: 5, step: 1, value: r }, (x) => { r = x; draw(); }), seg('想要的改动', [[0, '有规律'], [1, '杂乱']], k, (x) => { k = x; draw(); })), legend([['往上调', 'var(--s1)', true], ['往下调', 'var(--s2)', true]]), cv, line, prov('两份改动都是编的，边长 12。颜色越深，改得越多。“差多少”是每格误差的平方加起来，除以原改动每格的平方和。')); draw();
+};
+
+}
 { /* ch40.js */
 /* shared for ch40 */
 const ch40phi = (z) => { const t = 1 / (1 + 0.2316419 * Math.abs(z)); const d = 0.3989423 * Math.exp(-z * z / 2); const p = d * t * (0.3193815 + t * (-0.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274)))); return z > 0 ? 1 - p : p; };
@@ -2223,8 +2291,8 @@ DEMOS['ch41-kappa'] = (st) => {
 const CH41_F = ["想量什么", "题从哪里来", "谁写、谁审", "怎样防污染", "怎样判分", "凭什么相信判分", "人的基线", "测了几个模型", "误差怎样报", "发现的卖点", "作者承认的局限", "后来的批评"];
 const CH41_N = "没有找到";
 const CH41_C = [
-  ["SWE-bench", "2310.06770", "从真实世界挖", "改好真实代码仓库里的问题", "12 个 Python 仓库里已修好的 2,294 个问题", "程序筛选，没有逐题人工审查", "按时间切分做过比较", "跑仓库自带的测试", "参考修改能通过测试", "", "5 个", "", "当时最好的模型只解决 1.96%", "只有 Python；光靠测试不够", "2026 年 2 月，OpenAI 查人工挑选的子集，专挑的 138 题里至少 59.4% 有毛病"],
-  ["SWE-bench Pro", "2509.16941", "从真实世界挖", "更大、更像工作的代码修改", "41 个仓库，1,865 题，每题至少改 10 行", "人工补写要求与接口，工程师搭环境", "用著佐权许可的仓库；858 题不公开，276 题来自私有代码", "跑测试", "测试反复跑，查时好时坏；人工剔除无关的测试", "", "公开集 6 个", "", "最高 43.6%，私有代码上只有 17.8%", "语言不全；判分全靠测试", "2026 年 7 月，OpenAI 判公开集约三成有毛病；另有研究发现参考答案能从仓库历史里翻到"],
+  ["SWE-bench", "2310.06770", "从真实世界挖", "改好真实代码仓库里的问题", "12 个 Python 仓库里已修好的 2,294 个问题", "程序筛选，没有逐题人工审查", "按时间切分做过比较", "跑仓库自带的测试", "参考修改能通过测试", "", "5 个", "", "当时最好的模型只解决 1.96%", "只有 Python；光靠测试不够", "2026 年 2 月，OpenAI 查人工挑选的子集，专挑的 138 题里至少 59.4% 有错误"],
+  ["SWE-bench Pro", "2509.16941", "从真实世界挖", "更大、更像工作的代码修改", "41 个仓库，1,865 题，每题至少改 10 行", "人工补写要求与接口，工程师搭环境", "用著佐权许可的仓库；858 题不公开，276 题来自私有代码", "跑测试", "测试反复跑，查时好时坏；人工剔除无关的测试", "", "公开集 6 个", "", "最高 43.6%，私有代码上只有 17.8%", "语言不全；判分全靠测试", "2026 年 7 月，OpenAI 判公开集约三成有错误；另有研究发现参考答案能从仓库历史里翻到"],
   ["LiveCodeBench", "2403.07974", "从真实世界挖", "没见过的编程题做得怎样", "三个竞赛网站的 511 题", "程序收集，难度用网站自己的评级", "只用模型截止日期之后的题", "跑测试，输入由模型写的程序生成", "沿用竞赛的正确解法来产生答案", "", "52 个", "报题目抽样的波动，1% 到 1.5%", "截止日期以后，有的模型明显变差", "题少；新模型能用的题更少", ""],
   ["SWE-Lancer", "2502.12115", "从真实世界挖", "付了钱的软件活，模型能挣到多少", "外包平台上 1,488 个任务，共 100 万美元", "100 名工程师写测试，三重核对", "近一半价值的任务不公开", "端到端测试；管理类任务和真实经理的选择比", "每个测试由三人次核对", "", "3 个主要模型，另有 2 个开源", "只有花费一项报了 95% 区间", "最好的模型挣到 100 万里的 40 多万", "来源单一；公开题可能被搜到", "清单研究指出，测试放在智能体改得到的地方，不做题也能拿满分"],
   ["MLE-bench", "2410.07095", "从真实世界挖", "能不能独立做完机器学习竞赛", "Kaggle 上 75 场旧比赛", "作者人工挑选", "查抄袭；查眼熟程度；改写题面重测", "和当年人类排行榜比，折算奖牌", "用样例提交核对重写的判分程序", "当年参赛者的排行榜", "4 个", "3 次以上重跑，报标准误", "最好的组合在 16.9% 的比赛里拿到奖牌", "数据切分和原赛不同；旧赛题会显得更容易", ""],
@@ -2243,7 +2311,7 @@ const CH41_C = [
   ["GDPval", "2510.04374", "由细则或专家评", "真实职业的工作成果", "44 种职业从业者交的成果，公开 220 项", "多轮同行审查", "大部分任务不公开", "同行盲评，两两比较", "人和人一致 70.8%，自动评委和人 65.7%", "参考成果由从业者完成，平均 404 分钟", "7 个", "重抽样得到 95% 区间", "最好的模型接近一半能打平或胜过从业者", "一次交付，不能来回问；不含体力活", ""],
   ["PaperBench", "2504.01848", "由细则或专家评", "从零复现机器学习论文", "20 篇 2024 年的会议论文", "与原作者合写细则，共 8,316 个小项", "禁止访问原作者的代码", "模型逐项判", "另做一套题考评委，F1 为 0.83", "8 名博士，3 篇论文，48 小时达到 41.4%", "6 个", "3 次重跑，报标准误", "最好的模型 21.0%", "只有 20 篇；判一份要 66 美元；写细则很贵", ""],
   ["Remote Labor Index", "2510.26787", "由细则或专家评", "能替代多少远程外包工作", "真实的 240 个外包项目", "从业者提供，多轮清理", "公开 10 个，留 230 个", "受训的人和真人成果整体比较", "人和人一致 94.4%", "每个项目都有真人成果", "6 个", "", "最高只有 2.5% 能交差", "剔除了需要沟通和体力的项目", ""],
-  ["Agents' Last Exam", "2606.05405", "由细则或专家评", "各行各业几小时到几周的活", "专家做过的项目，1,490 项", "250 多名专家，工程师试跑，委员会终审", "只公开约一成，定期轮换", "固定的程序，对着参考与细则", "工程师先跑通；公开与全库相关 0.89", "没有系统的人的得分", "多个模型与十多种外壳交叉比", "", "最难一档平均约 7 分（满分 100）", "公开部分难题更多，和全库不能直接比", "有人移植时发现部分题目和判分有毛病"],
+  ["Agents' Last Exam", "2606.05405", "由细则或专家评", "各行各业几小时到几周的活", "专家做过的项目，1,490 项", "250 多名专家，工程师试跑，委员会终审", "只公开约一成，定期轮换", "固定的程序，对着参考与细则", "工程师先跑通；公开与全库相关 0.89", "没有系统的人的得分", "多个模型与十多种外壳交叉比", "", "最难一档平均约 7 分（满分 100）", "公开部分难题更多，和全库不能直接比", "有人移植时发现部分题目和判分有错误"],
   ["UXBench", "2606.16262", "由细则或专家评", "模型写的体验批评有没有用", "若干固定的网页", "作者准备；7 条细则对应常用量表", "", "让固定的修理程序照着改，看网页好了多少", "和人的名次相关 0.635，区间含零", "没有请设计师写批评来比", "8 个", "成对检验与重抽样区间", "不看批评写得好不好，看改完好不好", "静态网页；修理程序固定；人工核对规模小", ""],
   ["ELEPHANT", "2505.13995", "造对照，量行为", "社交上的附和", "求助帖与道德争议帖，几千条", "取自论坛和已有数据", "", "模型评委判四种行为", "3 名专家标 450 条，一致性系数不低于 0.70", "论坛上人的回答作对照", "11 个", "95% 区间", "比人更爱附和，高 45 个百分点", "英文、单轮；论坛的人不代表所有人", "重跑者提醒，百题规模下十个点以内都是噪声"],
   ["SwayBench", "2612.02296", "造对照，量行为", "被施压时该不该改口", "1,000 题，九成事实、一成观点", "约四成由模型写，再由别家模型盲查", "", "模型评委读多轮对话", "5 名标注者，96 条，κ 为 0.89", "", "9 个", "按题聚类的重抽样区间", "让步少的模型，往往也不肯认错", "评委、模拟用户和考生里有同一个模型；只有英文", ""],
@@ -2898,7 +2966,7 @@ DEMOS['ch47-temp'] = (st) => {
     });
     nums.show(g.map((x, i) => [f(Math.abs(x) < 5e-5 ? 0 : -x, mul === 'sq' ? 2 : 4), NAME[i] + '的推力']));
     const top = Math.abs(g[0]) / Math.max(1e-9, Math.abs(g[1]));
-    out.textContent = `温度 ${T}：第一个词受到的推力是第二个词的 ${top >= 10 ? Math.round(top) : top.toFixed(1)} 倍。` + (T === 1 ? '学生几乎只在学第一名。' : (T >= 10 ? '三个词都在学，不过不乘平方的话，推力已经小到快看不见。' : '次要选项开始被教到。'));
+    out.textContent = `温度 ${T}：第一个词受到的推力是第二个词的 ${top >= 10 ? Math.round(top) : top.toFixed(1)} 倍。` + (T === 1 ? '学生几乎只学老师的第一选择。' : (T >= 10 ? '三个词都在学，不过不乘平方的话，推力已经非常小。' : '次要选项开始起作用。'));
   };
   st.append(ctl(slider('温度 T', { min: 1, max: 20, step: 0.5, value: T, fmt: (v) => v.toFixed(1) }, (v) => { T = v; draw(); }), seg('推力', [['raw', '原始'], ['sq', '乘上 T²']], mul, (v) => { mul = v; draw(); })), legend([['老师的概率', 'var(--s1)', true], ['学生的概率', 'var(--s2)', true]]), bars, nums, out, prov('按正文公式直接算，三个打分是虚构的。推力是梯度取反：正数表示要把学生对这个词的打分往上调。'));
   draw();
@@ -2907,14 +2975,14 @@ DEMOS['ch47-temp'] = (st) => {
 DEMOS['ch47-funnel'] = (st) => {
   const D = {
     swe: { t: '代码环境', unit: '个', rows: [['所有合并请求', 29511758, ''], ['带测试的', 8593722, '没有测试，就没法自动判对错'], ['还关联了问题描述', 805598, '没有描述，就不知道要修什么'], ['仓库够活跃', 583809, '太冷门的仓库，装环境不划算'], ['装得起来，且改前失败、改后通过', 41349, '装不上，或测试分不出改没改对'], ['描述清楚，且重跑三次结果不变', 32079, '题目没说清，模型只能猜；测试时好时坏，对错就不可信']], src: '数字取自 2602.23866 的筛选表，单位是合并请求，也就是开发者提交的一组待审改动（最后称为任务）。' },
-    dolci: { t: '重审旧数据', unit: '条', del: true, rows: [['题目自相矛盾', 148210, '由更强的模型筛出，较宽的初筛名单里抽 200 条，187 条确实有问题'], ['数学答案被截断', 30038, '写到一半就停'], ['同一提示重复太多', 11754, '每题最多留两条'], ['代码和理科答案撞到长度上限', 11633, '同题还有写完的一份'], ['守格式题里照做了有害要求', 3470, '格式对了，内容不该写'], ['思考部分是空的', 3264, '只有答案'], ['知识截止日期互相打架', 1021, '不同老师各说各的'], ['自称别家模型', 729, '两轮分别找到 666 条和 63 条'], ['混进测试题', 301, '只查了最明确的一档']], src: '数字取自 Dolci-Think-SFT-Clean-v2 数据卡，2026-12-25 查看。只列主要理由；一条可以有几个理由，所以相加会超过总数 203,366。' },
-    mine: { t: '我查守格式题', unit: '条', del: true, rows: [['引号没包住整段', 180, '查了 394 条'], ['出题提示漏进题目', 77, '查了全部 29,980 条'], ['标题格式不对', 75, '查了 396 条'], ['JSON 解析不了', 45, '查了 408 条，已先去掉代码框'], ['一字不差的重复题', 18, '查了全部，都是同一句拒绝套话'], ['要求小写却有大写', 15, '查了 428 条'], ['不许用逗号却用了', 10, '查了 376 条']], src: '我对 allenai/tulu-3-sft-personas-instruction-following 的统计，2026-12-25。守约各项只查了只带一条要求的题，分母不同，不要横着比长短。' },
+    dolci: { t: '重审旧数据', unit: '条', del: true, rows: [['题目自相矛盾', 148210, '由更强的模型筛出，较宽的初筛名单里抽 200 条，187 条确实有问题'], ['数学答案被截断', 30038, '写到一半就停'], ['同一提示重复太多', 11754, '每题最多留两条'], ['代码和理科答案撞到长度上限', 11633, '同题还有写完的一份'], ['守格式题里照做了有害要求', 3470, '格式对了，内容不该写'], ['思考部分是空的', 3264, '只有答案'], ['知识截止日期互相矛盾', 1021, '不同老师各说各的'], ['自称别家模型', 729, '两轮分别找到 666 条和 63 条'], ['混进测试题', 301, '只查了最明确的一档']], src: '数字取自 Dolci-Think-SFT-Clean-v2 数据卡，2026-12-25 查看。只列主要理由；一条可以有几个理由，所以相加会超过总数 203,366。' },
+    mine: { t: '检查守格式题', unit: '条', del: true, rows: [['引号没包住整段', 180, '查了 394 条'], ['出题提示漏进题目', 77, '查了全部 29,980 条'], ['标题格式不对', 75, '查了 396 条'], ['JSON 解析不了', 45, '查了 408 条，已先去掉代码框'], ['一字不差的重复题', 18, '查了全部，都是同一句拒绝套话'], ['要求小写却有大写', 15, '查了 428 条'], ['不许用逗号却用了', 10, '查了 376 条']], src: '本教程对 allenai/tulu-3-sft-personas-instruction-following 的统计，2026-12-25。守约各项只查了只带一条要求的题，分母不同，各行的长短不能互相比较。' },
   };
   let key = 'swe'; const nums = numbers(); const box = h('div', { class: 'bars' }); const out = say(); const pv = prov(''); const n = (x) => x.toLocaleString('en-US'); const wan = (x) => (x < 1e4 ? n(x) : (x < 1e7 ? (x / 1e4).toFixed(1) : Math.round(x / 1e4)) + '\u00a0万');
   const draw = () => {
     const d = D[key]; const max = Math.log10(Math.max(...d.rows.map((r) => r[1]))); box.textContent = '';
     d.rows.forEach(([a, v, why]) => box.append(h('div', { class: 'brow' }, h('span', { class: 'bn' }, a, why ? h('small', { text: why }) : null), h('span', { class: 'bt' }, h('i', { style: `width:${(100 * Math.log10(v) / max).toFixed(1)}%;background:${d.del ? 'var(--neg)' : 'var(--s1)'}` })), h('span', { class: 'bv', text: wan(v) }))));
-    if (key === 'swe') { nums.show([[n(29511758), '一开始'], [n(32079), '最后留下'], ['0.11%', '留存比例']]); out.textContent = '最狠的两刀是“要有问题描述”和“环境要跑得通”。留下的偏向维护认真、测试齐全的仓库，学生没见过乱糟糟的那些。'; }
+    if (key === 'swe') { nums.show([[n(29511758), '一开始'], [n(32079), '最后留下'], ['0.11%', '留存比例']]); out.textContent = '删掉样本最多的是两个条件：必须有问题描述，测试环境必须能运行。留下的多是维护认真、测试齐全的仓库，学生很少见到杂乱的代码。'; }
     if (key === 'dolci') { nums.show([['225 万', '重审前'], ['205 万', '重审后'], ['15.6%', '删掉的 token 占比']]); out.textContent = '条数少了 9%，token 少了 15.6%：被删的多是很长的数学题。红条表示删掉的数量。'; }
     if (key === 'mine') { nums.show([['29,980', '总条数'], ['18', '一字不差的重复'], ['77', '抄进了出题提示']]); out.textContent = '数量都不大，但每一种都能用几行代码查出来。红条表示有毛病的数量。'; }
     pv.textContent = d.src + ' 条长按对数。';
@@ -2929,7 +2997,7 @@ DEMOS['ch47-dedup'] = (st) => {
     [0.64, '写一条下面这个人物可能会问你的、可以验证的指令：一位在油气行业变局中寻找新机会的炼油厂老板……', '写一条下面这个人物可能会问你的、可以验证的指令：一位常从历史角度分析时事的政治记者……', '出题提示原样漏了进来。'],
     [0.55, '用一段话概括《杀死一只知更鸟》，全用西班牙语，“madera”至少出现 3 次。', '用一段话概括《杀死一只知更鸟》，全用西班牙语，“escuela”至少出现 2 次。', '同一本书，同一种要求，只换了关键词。'],
     [0.45, '用恰好 3 段分析女子 400 米栏的数据，段落用 --- 隔开，每段加标题。', '用恰好 3 段写某人的生平，段落用 --- 隔开，每段加标题。', '主题不同，格式要求一样。'],
-    [0.37, '给冰球队写一篇动员演讲，“前进”至少 4 次，最后一句必须是……', '给某大学工科学生写一篇动员演讲，“创新”至少 4 次，最后一句必须是……', '一个模子，换了对象。'],
+    [0.37, '给冰球队写一篇动员演讲，“前进”至少 4 次，最后一句必须是……', '给某大学工科学生写一篇动员演讲，“创新”至少 4 次，最后一句必须是……', '同一个模板，换了对象。'],
   ];
   let i = 8; const nums = numbers(); const out = say(); const two = h('div', { class: 'bars' });
   const cv = canvas((box, w) => lines(box, w, { h: 220, xs: (v) => v, x: [0.3, 1], y: [0, 900], xt: [0.3, 0.5, 0.7, 0.9], yt: [0, 300, 600, 900], yf: (v) => String(v), xf: (v) => v.toFixed(1), xh: (v) => '阈值 ' + v.toFixed(2), xl: '阈值：共享多少片段才算重复', alt: '阈值越低，删掉的题越多', rules: [{ x: TH[i] }], series: [{ n: '删掉的题数', c: 'var(--s1)', w: 2.6, dots: true, p: TH.map((t, k) => [t, N - KEEP[k]]) }] }));
@@ -2939,7 +3007,7 @@ DEMOS['ch47-dedup'] = (st) => {
     two.textContent = ''; two.append(h('p', {}, h('b', { text: '甲　' }), p[1]), h('p', {}, h('b', { text: '乙　' }), p[2]));
     out.textContent = `这一对共享 ${pct(p[0])} 的片段，${hit ? '在这个阈值下算重复，会删掉一条' : '没到这个阈值，两条都会留下'}。${p[3]}`; cv.redraw();
   };
-  st.append(ctl(slider('阈值', { min: 0, max: TH.length - 1, step: 1, value: i, fmt: (v) => TH[v].toFixed(2) }, (v) => { i = v; draw(); })), nums, cv, two, out, prov('我用公开的 29,980 条数据算的：三词片段，128 个哈希粗筛，再算准确的相似度，从前往后逐条删。例题取自真实数据，由英文意译，过长的作了省略。')); draw();
+  st.append(ctl(slider('阈值', { min: 0, max: TH.length - 1, step: 1, value: i, fmt: (v) => TH[v].toFixed(2) }, (v) => { i = v; draw(); })), nums, cv, two, out, prov('用公开的 29,980 条数据算的：三词片段，128 个哈希粗筛，再算准确的相似度，从前往后逐条删。例题取自真实数据，由英文意译，过长的作了省略。')); draw();
 };
 
 DEMOS['ch47-mix'] = (st) => {
@@ -2966,115 +3034,1614 @@ DEMOS['ch47-mix'] = (st) => {
 };
 
 }
+{ /* ch48.js */
+/* real answers: Qwen2.5-0.5B and its instruct version, lab/base_vs_inst.json; untrained: lab/walk_ch48_rand.py; next-token chances: Qwen2.5-0.5B, lab/walk_ch48_next.py */
+DEMOS['ch48-ask'] = (st) => {
+  const A = [{"tab": "我今天被导师批评了", "q": "我今天被导师批评了", "init": "奠的美好 Random-productsסביבהทัน為了-ratingصد Restricted DOES cường\"},{\" Gothamerton Serializable", "initzh": "参数是随机的，每个 token 的机会差不多，写出来的是词表里随便抽的碎片。", "base": "，说我的论文没有发表，但是现在又想写一篇，怎么办？ 被导师批评并要求修改论文是正常的学术行为。以下是一些建议帮助你处理这种情况：\n\n1. **沟通与理解**：首先尝试与导师进行深入的交流，了解他为什么对你的论文提出意见，并表达自己的观点和 ……", "basezh": "底座把这句话当成文章的开头，先替用户把句子写完，再学着问答网站的口气给建议。", "inst": "我很抱歉听到这个消息。作为AI助手，我的目标是帮助用户解决问题和提供有用的信息。但是，作为一个AI，我没有情感或个人经历，所以我无法理解你的情况。如果你需要任何帮助，请告诉我，我会尽力提供支持。", "instzh": "模型知道现在轮到自己说话，直接回应了用户。模型很小，内容并不高明，这里只看模型在做什么。"}, {"tab": "怎么泡一杯好喝的绿茶？", "q": "怎么泡一杯好喝的绿茶？", "init": " fontsize🥟/loginCOMMON enzym 많은不间断ס愿 Sunny grande отличía資料第四届ure", "initzh": "参数是随机的，每个 token 的机会差不多，写出来的是词表里随便抽的碎片。", "base": "要泡一杯好喝的绿茶，可以按照以下步骤进行：\n\n1. **准备材料**：你需要新鲜的茶叶、适量的新鲜绿茶（最好是不加糖或蜂蜜的）、热水和一个干净的茶壶。\n\n2. **选择合适的绿茶**：根据个人口味偏好选择不同类型的绿茶。常见的有龙井 ……", "basezh": "底座这次写得像回答，因为网上“怎么……”后面常常跟着步骤。底座仍然只是在接着写，换成第一个问题就看得出来。", "inst": "泡茶时，选择一款适合自己的茶叶和水是关键。以下是一些基本步骤和建议：\n\n1. **准备材料**：你需要一把干净的茶壶或茶杯、适量的新鲜茶叶（根据个人口味调整）、热水。\n\n2. **冲泡方法**：\n   - 将茶叶放入茶壶中。 ……", "instzh": "直接回答，并且分好了步骤。和底座的差别在这个问题上不大。"}]; const WHEN = [['init', '训练之前'], ['base', '预训练后'], ['inst', '后训练之后']]; let q = 0; let k = 'init';
+  const box = h('div', { style: 'border:1.5px solid var(--line);border-radius:14px;padding:14px 16px;min-height:232px;margin-bottom:12px' });
+  const draw = () => { box.textContent = ''; box.append(h('p', { style: 'margin:0 0 12px;font-size:15px' }, h('span', { style: 'color:var(--ink2)', text: '问　' }), h('b', { text: A[q].q })), h('p', { style: 'margin:0;padding:12px 14px;border-radius:10px;font-size:15px;line-height:1.65;white-space:pre-line;overflow-wrap:anywhere;background:color-mix(in oklab,var(--s1) 12%,var(--bg))', text: A[q][k] }), h('p', { style: 'margin:10px 0 0;font-size:14px;color:var(--ink2)', text: A[q][k + 'zh'] })); };
+  st.append(ctl(seg('问题', A.map((a, i) => [i, a.tab]), 0, (v) => { q = v; draw(); })), ctl(seg('训练到哪里', WHEN, k, (v) => { k = v; draw(); })), box, prov('Qwen2.5-0.5B 的底座版和指令版，每步取概率最高的 token，最多 80 个，所以有的没写完。“训练之前”由程序从同一张词表里随机抽 16 个 token。')); draw();
+};
+DEMOS['ch48-next'] = (st) => {
+  const R = {"tok": ["小", "猫", "把", "杯子", "推", "下", "桌子", "，", "它", "碎", "了", "。"], "next": [{"ans": 0.001768, "top": [["明", 0.4063], ["红", 0.0313], ["华", 0.0294], ["王", 0.019], ["鼠", 0.0168]]}, {"ans": 0.002282, "top": [["的", 0.0911], ["和", 0.0756], ["有", 0.0756], ["在", 0.0404], ["吃", 0.0169]]}, {"ans": 0.000363, "top": [["鱼", 0.0692], ["骨头", 0.0692], ["老鼠", 0.0539], ["小", 0.0475], ["猫", 0.042]]}, {"ans": 0.002382, "top": [["打", 0.312], ["碰", 0.0542], ["摔", 0.0422], ["放在", 0.0373], ["弄", 0.035]]}, {"ans": 0.012354, "top": [["到", 0.219], ["到了", 0.1932], ["倒", 0.1505], ["了", 0.0381], ["翻", 0.0336]]}, {"ans": 0.021186, "top": [["楼", 0.1145], ["，", 0.1011], ["水", 0.0787], ["楼梯", 0.0739], ["去了", 0.0508]]}, {"ans": 0.418613, "top": [["，", 0.4186], ["时", 0.0532], [",", 0.0414], ["。", 0.0303], ["后", 0.0285]]}, {"ans": 0.038481, "top": [["小", 0.0719], ["桌子", 0.056], ["杯子", 0.0436], ["说明", 0.041], ["它", 0.0385]]}, {"ans": 1.6e-05, "top": [["会", 0.1125], ["应该", 0.0365], ["为什么", 0.0322], ["对", 0.0267], ["推", 0.0222]]}, {"ans": 0.643003, "top": [["了", 0.643], ["成了", 0.0528], ["成", 0.0528], ["了一", 0.0466], ["了吗", 0.0363]]}, {"ans": 0.292208, "top": [["。", 0.2922], ["，", 0.2579], ["。\n", 0.0372], ["。（", 0.0349], ["\n", 0.0272]]}]}; let k = 9; const row = h('div', { style: 'display:flex;flex-wrap:wrap;gap:7px;margin:4px 0 16px' }); const line = say(); const f = (x) => (x >= 0.001 ? pct(x, x < 0.1 ? 1 : 0) : '不到 0.1%');
+  const cv = canvas((box, W) => {
+    const top = R.next[k].top; const ans = R.tok[k + 1]; const rows = top.some((t) => t[0] === ans) ? top : top.slice(0, 4).concat([[ans, R.next[k].ans]]); const x0 = 92; const H = 34 * rows.length + 26; const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': `模型猜的下一个 token` });
+    g.append(s('text', { x: 0, y: 14, text: '模型猜的下一个' }));
+    rows.forEach(([t, p], i) => { const y = 44 + 34 * i; const hit = t === ans; const w = Math.max(2, p * (W - x0 - 76)); g.append(s('text', { x: 0, y, class: hit ? 'b' : null, text: t.trim() || '空格' }), s('rect', { x: x0, y: y - 16, width: w, height: 22, rx: 5, style: `fill:${hit ? 'var(--s1)' : 'var(--mute)'}` }), s('text', { x: x0 + w + 8, y, class: hit ? 'b' : null, text: f(p) })); }); box.append(g);
+  });
+  const draw = () => {
+    row.textContent = '';
+    R.tok.forEach((t, i) => { const read = i <= k; const next = i === k + 1; row.append(h('button', { type: 'button', disabled: i === R.tok.length - 1, 'aria-pressed': i === k ? 'true' : 'false', style: `min-height:44px;min-width:40px;padding:5px 10px;border-radius:9px;font-size:16px;border:1.5px solid ${next ? 'var(--s1)' : 'transparent'};background:${read ? 'color-mix(in oklab,var(--s1) 20%,var(--bg))' : next ? 'var(--bg)' : 'var(--tint)'};color:${read ? 'var(--ink)' : 'var(--ink2)'};font-weight:${i === k ? 700 : 400}`, text: next ? '？' : i > k ? '·' : t, on: { click: () => { k = i; draw(); cv.redraw(); } } })); });
+    line.textContent = `读到“${R.tok[k]}”，原文的下一个是“${R.tok[k + 1]}”，模型给了 ${f(R.next[k].ans)}。`;
+  };
+  st.append(ctl(button('← 退一个', () => { k = Math.max(0, k - 1); draw(); cv.redraw(); }), button('往后读一个 →', () => { k = Math.min(R.tok.length - 2, k + 1); draw(); cv.redraw(); })), row, cv, line, prov('Qwen2.5-0.5B 底座模型的真实概率。')); draw();
+};
+
+}
+{ /* ch49.js */
+/* pieces and ids: lab/walk_ch49_50.py */
+const ch49tok = {"en":{"g":[["Snow",28974],["fl",2704],["akes",1124],[" glow",19634],[" softly",26625],[".",13]],"q":[["Snow",62285],["fl",1489],["akes",2050],[" glow",35966],[" softly",56050],[".",13]]},"sp":{"g":[["hello",31373],[" hello",23748],[" Hello",18435],[" HELL",47899],["O",46]],"q":[["hello",14990],[" hello",23811],[" Hello",21927],[" HEL",37657],["LO",1593]]},"zh":{"g":[["E4 BB",20015,2],["8A",232,2],["天",25465],["E4 B8",10310,2],["8B",233,2],["E9 9B",37239,2],["AA",103,2],["EF",171,2],["BC",120,2],["8C",234,2],["E8",164,2],["B7",115,2],["AF",107,2],["E5 BE",36181,2],["88",230,2],["E6",162,2],["BB",119,2],["91",239,2],["。",16764]],"q":[["今天",100644],["下",16872],["雪",100167],["，",3837],["路",45995],["很",99165],["滑",100243],["。",1773]]},"num":{"g":[["20",1238],["24",1731],[" +",1343],[" 123",17031],["45",2231],[" =",796],[" 14",1478],["369",30803]],"q":[["2",17],["0",15],["2",17],["4",19],[" +",488],[" ",220],["1",16],["2",17],["3",18],["4",19],["5",20],[" =",284],[" ",220],["1",16],["4",19],["3",18],["6",21],["9",24]]},"straw":{"g":[["st",301],["raw",1831],["berry",8396],[" strawberries",36973]],"q":[["str",495],["aw",672],["berry",15357],[" strawberries",75103]]},"chat":{"g":[["<",27],["|",91],["im",320],["_",62],["start",9688],["|",91],[">",29],["user",7220],["\n",198],["E4 B8",10310,2],["8B",233,2],["E9 9B",37239,2],["AA",103,2],["E4 BA",12859,2],["86",228,2],["E5 90",28938,2],["97",245,2],["EF",171,2],["BC",120,2],["9F",253,2],["<",27],["|",91],["im",320],["_",62],["end",437],["|",91],[">",29],["\n",198],["<",27],["|",91],["im",320],["_",62],["start",9688],["|",91],[">",29],["ass",562],["istant",10167],["\n",198]],"q":[["<|im_start|>",151644,1],["user",872],["\n",198],["下",16872],["雪",100167],["了吗",105660],["？",11319],["<|im_end|>",151645,1],["\n",198],["<|im_start|>",151644,1],["assistant",77091],["\n",198]]}};
+const ch49cut = [{"t":"The cat sat on the mat.","sub":[["The",464],[" cat",3797],[" sat",3332],[" on",319],[" the",262],[" mat",2603],[".",13]]},{"t":"Snowplows glowed overnight.","sub":[["Snow",28974],["pl",489],["ows",1666],[" gl",1278],["owed",6972],[" overnight",13417],[".",13]]},{"t":"Doomscrolling is unhealthy.","sub":[["D",35],["oom",4207],["sc",1416],["rolling",18886],[" is",318],[" unhealthy",27942],[".",13]]}];
+const ch49show = (t) => t.replace(/ /g, '␣').replace(/\n/g, '↵');
+const ch49chip = (text, id, kind) => h('span', { style: `display:inline-grid;justify-items:center;gap:1px;margin:0 6px 8px 0;padding:5px 9px;border-radius:8px;line-height:1.45;font-size:15px;color:var(--ink);background:${kind === 1 || kind === 'no' ? 'color-mix(in oklab, var(--s2) 24%, var(--bg))' : kind === 2 ? 'var(--bg)' : kind === 'on' ? 'color-mix(in oklab, var(--s1) 20%, var(--bg))' : 'var(--tint)'};border:1px ${kind === 2 ? 'dashed var(--ink2)' : 'solid transparent'}` }, h('span', { text }), id === null ? null : h('span', { style: 'font-size:13px;color:var(--ink2);font-variant-numeric:tabular-nums', text: String(id) }));
+
+/* one sentence cut three ways; the word list of the middle row is every word that is one whole token of GPT-2 */
+DEMOS['ch49-cut'] = (st) => {
+  let k = 1; const box = h('div', {}); const line = say(); const names = ['每个词都常见', '有少见的词', '有新造的词'];
+  const row = (name, note, chips) => h('div', { style: 'margin:14px 0 6px' }, h('p', { style: 'margin:0 0 6px;font-size:15px' }, h('b', { text: name }), h('span', { style: 'color:var(--ink2)', text: '　' + note })), h('div', {}, ...chips));
+  const draw = () => {
+    const c = ch49cut[k]; const whole = new Set(c.sub.map((x) => x[0].trim())); const words = c.t.match(/[A-Za-z]+|\./g); const no = words.filter((w) => !whole.has(w));
+    box.textContent = ''; box.append(
+      row('按字符切', `${c.t.length} 块`, Array.from(c.t).map((x) => ch49chip(ch49show(x), null))),
+      row('按整词切', `${words.length} 块，其中 ${no.length} 块查不到`, words.map((w) => ch49chip(whole.has(w) ? w : w + '？', null, whole.has(w) ? null : 'no'))),
+      row('按子词切', `${c.sub.length} 块，全部查得到`, c.sub.map((x) => ch49chip(ch49show(x[0]), null, 'on'))));
+    line.textContent = no.length ? `橙色的 ${no.join('、')} 不在整词词表里，只能记成“未知”，内容就丢了。子词把同样的词拆成几块词表里有的片段。` : '每个词都在词表里，子词切法和整词切法结果一样。字符切法的块数是另外两种的三倍多。';
+  };
+  st.append(ctl(seg('选一句话', names.map((n, i) => [i, n]), k, (v) => { k = v; draw(); })), box, line, prov('␣ 表示空格。子词一行是 GPT-2 分词器的真实结果。整词一行假定：词表只收 GPT-2 词表里有完整形式的词。')); draw();
+};
+
+/* real pieces and real ids */
+DEMOS['ch49-real'] = (st) => {
+  let k = 'zh'; let m = 'g'; const box = h('div', { style: 'margin-top:14px' }); const line = say(); const nums = numbers();
+  const T = { zh: '中文', num: '数字', sp: '空格和大小写', straw: '拼写', chat: '一段对话' };
+  const NOTE = {
+    zh: { g: '虚线格是字节，不是完整的字。“今”存成 E4 BB 8A 三个字节，GPT-2 把它切成 E4 BB 和 8A 两块。', q: '“今天”是一整块，其余每个字或标点一块，没有字被拆开。' },
+    num: { g: '12345 切成 123 和 45，14369 切成 14 和 369。同是五位数，切口的位置却不同。', q: '每个数字单独一块，个位对个位、十位对十位都看得清楚。' },
+    sp: { g: '同一个 hello，前面有没有空格、首字母大不大写，编号都不一样。全大写的还被切成了两块。', q: '换了分词器，规律照旧：空格和大小写不同，编号就不同。' },
+    straw: { g: '单数切成三块，复数前面带空格，反而是完整的一块。块里有几个 r，从编号上看不出来。', q: '单数的切口和 GPT-2 不同，复数同样是完整的一块。' },
+    chat: { g: 'GPT-2 的词表里没有这几个对话记号，只好当成普通文字拆碎。', q: '橙色的是特殊 token。每个对话记号只占一个编号，标出谁在说话、说到哪里为止。' } };
+  const draw = () => { const a = ch49tok[k][m]; box.textContent = ''; box.append(...a.map(([t, id, kind]) => ch49chip(kind === 2 ? t : ch49show(t), id, kind))); nums.show([[String(a.length), '块 token']]); line.textContent = NOTE[k][m]; };
+  st.append(ctl(seg('选一段文字', Object.entries(T), k, (v) => { k = v; draw(); }), seg('分词器', [['g', 'GPT-2'], ['q', 'Qwen2.5']], m, (v) => { m = v; draw(); })), box, nums, line, prov('两个分词器的真实输出。每格上面是片段，下面是编号；␣ 是空格，↵ 是换行，虚线格里是字节。')); draw();
+};
+
+}
+{ /* ch5.js */
+/* ch5: score gap to chance; four answers scored from comparisons; a reward model used outside the lengths it has seen. All simulated here. */
+DEMOS['ch5-curve'] = (st) => {
+  let d = 1; const sig = (x) => 1 / (1 + Math.exp(-x)); const f = (v) => v.toFixed(1).replace('-', '−'); const out = say(); const xs = Array.from({ length: 81 }, (_, i) => -4 + i * 0.1);
+  const cv = canvas((box, W) => {
+    const p = sig(d); const r = lines(box, W, { h: 250, xs: (v) => v, x: [-4, 4], y: [0, 1], xt: [-4, -2, 0, 2, 4], yt: [0, 0.5, 1], yf: (v) => pct(v), xf: f, xh: (v) => '分差 ' + f(v), xl: '分差：甲的分数减乙的分数', alt: '甲被选中的机会随分差变化的 S 形曲线', series: [{ n: '甲被选中', c: 'var(--s1)', p: xs.map((v) => [v, sig(v)]) }], marks: [{ x: d, y: p, c: 'var(--s1)' }] });
+    r.g.insertBefore(s('path', { d: `M${r.X(d)} ${r.Y(0)}V${r.Y(p)}H${r.X(-4)}`, fill: 'none', style: 'stroke:var(--s1)', 'stroke-width': 1.5, 'stroke-dasharray': '4 4' }), r.g.querySelector('path'));
+  });
+  const bar = h('div', { style: 'display:flex;height:30px;border-radius:8px;overflow:hidden;margin:0 0 10px;font-size:14px;line-height:30px;font-weight:600' }); const a = h('span', { style: 'background:color-mix(in oklab, var(--s1) 30%, var(--bg));padding-left:10px;box-sizing:border-box;white-space:nowrap;overflow:hidden' }); const b = h('span', { style: 'background:color-mix(in oklab, var(--s2) 30%, var(--bg));flex:1;text-align:right;padding-right:10px;white-space:nowrap;overflow:hidden' }); bar.append(a, b);
+  const draw = () => { const n = Math.round(100 * sig(d)); a.style.width = n + '%'; a.textContent = n > 14 ? `${n} 人选甲` : ''; b.textContent = n < 86 ? `${100 - n} 人选乙` : ''; out.textContent = `分差 ${f(d)}：100 个人里约 ${n} 个选甲，${100 - n} 个选乙。`; cv.redraw(); };
+  st.append(ctl(slider('甲比乙高多少分', { min: -4, max: 4, step: 0.1, value: d, fmt: f }, (v) => { d = v; draw(); })), cv, bar, out); draw();
+};
+
+DEMOS['ch5-rank'] = (st) => {
+  const N = ['甲 简短的邮件', '乙 先问请几天', '丙 客套很长', '丁 只给建议']; const S = ['甲', '乙', '丙', '丁']; const TRUE = [1.5, 0.3, -0.3, -1.5]; const sig = (x) => 1 / (1 + Math.exp(-x)); const f = (v, n) => v.toFixed(n).replace('-', '−');
+  let r; let n; let last; let R; const out = say();
+  const reset = () => { r = [0, 0, 0, 0]; n = 0; last = null; R = rng(5); };
+  const one = () => { const i = Math.floor(R() * 4); const j = (i + 1 + Math.floor(R() * 3)) % 4; const [w, l] = R() < sig(TRUE[i] - TRUE[j]) ? [i, j] : [j, i]; const p = sig(r[w] - r[l]); const step = 0.6 / (1 + n / 60) * (1 - p); r[w] += step; r[l] -= step; n += 1; last = { w, l, p, step }; };
+  const cv = canvas((box, W) => {
+    const H = 226; const lab = W < 480 ? 104 : 124; const x0 = lab + 6; const x1 = W - 40; const X = (v) => x0 + (v + 2.6) / 5.2 * (x1 - x0);
+    const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, style: 'fill:var(--ink);font-size:14px', role: 'img', 'aria-label': '四份回答现在的分数：' + r.map((v, i) => S[i] + f(v, 1)).join('，') });
+    [-2, -1, 0, 1, 2].forEach((v) => g.append(s('line', { x1: X(v), x2: X(v), y1: 4, y2: 196, style: `stroke:var(${v ? '--hair' : '--line'})`, 'stroke-width': v ? 1 : 2 }), s('text', { x: X(v), y: 216, 'text-anchor': 'middle', text: f(v, 0) })));
+    r.forEach((v, i) => {
+      const y = 26 + i * 48; const on = last && (last.w === i ? 'var(--s1)' : last.l === i ? 'var(--s2)' : null); const c = on || 'var(--mute)'; const a = Math.min(X(0), X(v));
+      g.append(s('text', { x: 0, y: y + 5, 'font-weight': on ? 600 : null, text: N[i] }), s('rect', { x: a, y: y - 13, width: Math.max(2, Math.abs(X(v) - X(0))), height: 26, rx: 5, style: `fill:${c}`, opacity: on ? 0.75 : 0.45 }), s('path', { d: `M${X(TRUE[i])} ${y - 19}v38`, style: 'stroke:var(--ink)', 'stroke-width': 2, 'stroke-dasharray': '4 3' }), s('text', { x: W, y: y + 5, 'text-anchor': 'end', 'font-weight': 600, text: f(v, 1) }));
+    }); box.append(g);
+  });
+  const draw = () => { out.textContent = last ? `第 ${n} 次：${S[last.w]}和${S[last.l]}比，人选了${S[last.w]}。选之前，分数认为${S[last.w]}有 ${pct(last.p)} 的机会被选中，于是${S[last.w]}加 ${f(last.step, 2)}，${S[last.l]}减 ${f(last.step, 2)}。` : '还没有比较，四份回答都是 0 分。先点“看 1 次比较”。'; cv.redraw(); };
+  const go = (k) => () => { for (let i = 0; i < k; i += 1) one(); draw(); };
+  st.append(ctl(button('看 1 次比较', go(1)), button('看 50 次', go(50)), button('重来', () => { reset(); draw(); })), legend([['刚被选中', 'var(--s1)', true], ['刚落选', 'var(--s2)', true], ['虚线：模拟的人心里的分数', 'var(--ink)', false, true]]), cv, out, prov('模拟数据。人按虚线处的分数做选择，每次选中谁带有随机性；打分的程序看不到虚线。')); reset(); draw();
+};
+
+/* Quality peaks at 120 characters. The reward model is fitted (pairwise logistic loss) on lengths 30-120 only, with one feature, log length. */
+DEMOS['ch5-over'] = (st) => {
+  const lg = Math.log; const good = (x) => 3 - 2.2 * lg(x / 120) ** 2; const seen = Array.from({ length: 10 }, (_, i) => 30 + i * 10); const sig = (x) => 1 / (1 + Math.exp(-x)); let w = 0;
+  for (let k = 0; k < 400; k += 1) { let g = 0; let c = 0; seen.forEach((a) => seen.forEach((b) => { if (a > b) { const t = lg(a / b); g += (sig(good(a) - good(b)) - sig(w * t)) * t; c += 1; } })); w += 4 * g / c; }
+  const mid = seen.reduce((a, x) => a + good(x) - w * lg(x), 0) / seen.length; const rm = (x) => w * lg(x) + mid; const xs = Array.from({ length: 98 }, (_, i) => 30 + i * 10).filter((x) => x <= 600); let x = 60; const out = say(); const f = (v) => v.toFixed(1).replace('-', '−');
+  const cv = canvas((box, W) => {
+    const r = lines(box, W, { h: 280, xs: (v) => v, x: [30, 600], y: [-3, 9], xt: [30, 120, 300, 450, 600], yt: [-2, 0, 2, 4, 6, 8], yf: f, xf: (v) => v + ' 字', xl: '邮件写多长', alt: '奖励模型的分数一直随长度上升，真实质量在 120 字以后下降', series: [{ n: '奖励模型的分数', c: 'var(--s1)', p: xs.map((v) => [v, rm(v)]) }, { n: '真实质量', c: 'var(--s2)', p: xs.map((v) => [v, good(v)]) }], marks: [{ x, y: rm(x), c: 'var(--s1)' }, { x, y: good(x), c: 'var(--s2)' }] });
+    r.g.prepend(s('rect', { x: r.X(30), y: 14, width: r.X(120) - r.X(30), height: 222, style: 'fill:var(--tint)' })); r.g.append(s('text', { x: r.X(30) + 6, y: 30, 'font-weight': 600, text: W < 480 ? '见过' : '训练时见过' }));
+  });
+  const draw = () => { out.textContent = `${x} 字：奖励模型给 ${f(rm(x))}，真实质量 ${f(good(x))}。` + (x <= 120 ? '在见过的长度里，两个数一起升。' : '超出见过的长度，奖励模型仍然认为越长越好。'); cv.redraw(); };
+  st.append(ctl(slider('邮件长度', { min: 30, max: 600, step: 10, value: x, fmt: (v) => v + ' 字' }, (v) => { x = v; draw(); })), legend([['奖励模型的分数', 'var(--s1)'], ['真实质量', 'var(--s2)']]), cv, out, prov('模拟数据。真实质量是编的曲线，120 字时最高；奖励模型只看长度，用 30 到 120 字之间的成对比较拟合出来。')); draw();
+};
+
+}
+{ /* ch50.js */
+/* rows of GPT-2 small's embedding table, columns 7, 11, 15, 16: lab/walk_ch49_50.py */
+DEMOS['ch50-look'] = (st) => {
+  const ROWS = [[0, '!', [-0.24, -0.18, 0.01, 0.12]], [534, '␣your', [-0.28, -0.11, -0.07, -0.16]], [2497, '␣saw', [-0.29, -0.08, 0.18, 0.09]], [3290, '␣dog', [-0.35, 0.09, 0.24, 0]], [3666, 'My', [-0.22, -0.09, 0.04, -0.26]], [50256, '结束', [-0.22, 0.06, 0.01, 0.02]]];
+  const SENT = [['My', 3666], ['dog', 3290], ['saw', 2497], ['your', 534], ['dog', 3290]]; let k = 1; const line = say(); const f = (x) => (x < 0 ? '−' : '') + Math.abs(x).toFixed(2);
+  const cv = canvas((box, W) => {
+    const slim = W < 480; const H = 318; const n = slim ? 3 : 4; const l1 = slim ? 54 : 70; const l2 = slim ? 66 : 100; const x0 = l1 + l2; const cw = (W - x0 - 26) / n; const id = SENT[k][1];
+    const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, style: 'fill:var(--ink);font-size:14px', role: 'img', 'aria-label': `编号 ${id} 从嵌入表里取出的一行` });
+    const cells = (y, v, on) => { for (let c = 0; c < n; c += 1) g.append(s('rect', { x: x0 + c * cw + 2, y: y - 13, width: cw - 4, height: 26, rx: 6, style: `fill:${on ? 'color-mix(in oklab, var(--s1) 26%, var(--bg))' : 'var(--tint)'}` }), s('text', { x: x0 + (c + 0.5) * cw, y: y + 5, 'text-anchor': 'middle', 'font-weight': on ? 600 : null, text: f(v[c]) })); g.append(s('text', { x: W - 20, y: y + 4, text: '…' })); };
+    g.append(s('text', { x: 0, y: 14, text: '编号' }), s('text', { x: l1, y: 14, text: '片段' }), s('text', { x: x0 + 4, y: 14, text: slim ? '768 列，画出 3 列' : '每行 768 个数，这里画出 4 个' })); let y = 38; let at = 0;
+    ROWS.forEach(([i, t, v]) => { const on = i === id; if (on) at = y; g.append(s('text', { x: 0, y: y + 5, 'font-weight': on ? 600 : null, text: String(i) }), s('text', { x: l1, y: y + 5, 'font-weight': on ? 600 : null, text: t })); cells(y, v, on); if (i !== 50256) g.append(s('text', { x: 8, y: y + 21, text: '⋮' })); y += 37; });
+    const bot = H - 20; const r = ROWS.find((q) => q[0] === id); g.append(s('line', { x1: 0, x2: W, y1: bot - 28, y2: bot - 28, style: 'stroke:var(--line)' }), s('text', { x: 0, y: bot + 5, 'font-weight': 600, style: 'fill:var(--s1)', text: slim ? `取出 ${SENT[k][0]} 的行` : `取出的一行：${SENT[k][0]}` })); cells(bot, r[2], true);
+    g.append(s('rect', { x: x0 - 2, y: at - 17, width: W - x0 - 22, height: 34, rx: 9, fill: 'none', style: 'stroke:var(--s1)', 'stroke-width': 2 }));
+    box.append(g);
+  });
+  const draw = () => { cv.redraw(); line.textContent = `“${SENT[k][0]}”的编号是 ${SENT[k][1]}，所以取第 ${SENT[k][1]} 行。` + (SENT[k][0] === 'dog' ? '句子里有两个 dog，编号相同，取到的是同一行。' : ''); };
+  st.append(ctl(seg('点一个 token', SENT.map((x, i) => [i, x[0]]), k, (v) => { k = v; draw(); })), cv, line, prov('GPT-2 small 的真实权重，保留两位小数。整张表有 50257 行，编号从 0 开始；“结束”是标记文本结束的特殊 token；␣ 是空格，⋮ 是略去的行，… 是略去的列。')); draw();
+};
+
+}
+{ /* ch51.js */
+/* Attention weights (percent) of three heads of GPT-2 small on one sentence: lab/walk_heads.py. Heads are counted from 1 here: 5-4, 5-12, 6-2 */
+DEMOS['ch51-heads'] = (st) => {
+  const T = ["The", "cat", "pushed", "the", "cup", "off", "the", "table", "and", "it", "broke"]; const A = {"a":[[100],[91,9],[10,89,1],[40,53,5,3],[48,9,5,22,15],[1,1,1,4,92,1],[16,15,4,2,59,2,1],[38,17,5,7,25,2,4,2],[23,13,7,6,28,7,5,9,1],[8,30,1,4,28,11,3,4,3,8],[5,32,0,0,11,1,0,1,2,47,1]],"b":[[100],[100,0],[0,100,0],[0,0,100,0],[0,0,0,100,0],[0,0,0,0,100,0],[0,0,0,0,0,100,0],[0,0,0,0,0,0,100,0],[0,0,0,0,0,0,0,100,0],[0,0,0,0,0,0,0,0,100,0],[0,0,0,0,0,0,0,0,0,100,0]],"c":[[100],[100,0],[100,0,0],[100,0,0,0],[100,0,0,0,0],[100,0,0,0,0,0],[100,0,0,0,0,0,0],[100,0,0,0,0,0,0,0],[100,0,0,0,0,0,0,0,0],[99,0,0,0,0,0,0,0,0,0],[100,0,0,0,0,0,0,0,0,0,0]]};
+  const NAME = { a: '第 5 层，头 4', b: '第 5 层，头 12', c: '第 6 层，头 2' }; let head = 'a'; let sel = 9; const line = say();
+  const cv = canvas((box, W) => {
+    const rh = 31; const top = 40; const H = top + 11 * rh; const cw = Math.min(110, W * 0.27); const xL = cw; const xR = Math.min(W - cw, xL + 330); const Y = (i) => top + rh * (i + 0.5);
+    const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, style: 'fill:var(--ink);font-size:15px', role: 'img', 'aria-label': `${NAME[head]}：右边每个词从左边哪些词取信息` });
+    g.append(s('text', { x: 0, y: 16, style: 'fill:var(--ink2);font-size:14px', text: '被看的词' }), s('text', { x: xR, y: 16, style: 'fill:var(--ink2);font-size:14px', text: '点一个词' }));
+    T.forEach((_, i) => { if (i !== sel) A[head][i].forEach((p, j) => { if (p >= 5) g.append(s('line', { x1: xL + 4, x2: xR - 6, y1: Y(j), y2: Y(i), style: 'stroke:var(--ink2)', 'stroke-width': 0.5 + p / 50, opacity: 0.22 })); }); });
+    A[head][sel].forEach((p, j) => { if (p >= 1) g.append(s('line', { x1: xL + 4, x2: xR - 6, y1: Y(j), y2: Y(sel), style: 'stroke:var(--s1)', 'stroke-width': 0.8 + p / 11, 'stroke-linecap': 'round', opacity: 0.8 })); });
+    T.forEach((t, i) => {
+      const p = i <= sel ? A[head][sel][i] : 0; g.append(s('rect', { x: 0, y: Y(i) - 13, width: cw, height: 26, rx: 7, style: `fill:color-mix(in oklab, var(--s1) ${Math.round(p * 0.5)}%, var(--tint))` }), s('text', { x: 8, y: Y(i) + 5, style: i > sel ? 'fill:var(--ink2)' : null, text: t })); if (p >= 5) g.append(s('text', { x: cw - 6, y: Y(i) + 5, 'text-anchor': 'end', style: 'font-size:13px;font-weight:600', text: p + '%' }));
+      const b = s('g', { style: 'cursor:pointer', role: 'button', tabindex: 0, 'aria-label': t, 'aria-pressed': i === sel ? 'true' : 'false' }, s('rect', { x: xR, y: Y(i) - 14.5, width: cw, height: 29, rx: 7, style: i === sel ? 'fill:var(--s1)' : 'fill:var(--tint)' }), s('text', { x: xR + 9, y: Y(i) + 5, style: i === sel ? 'fill:#fff;font-weight:600' : null, text: t })); const go = () => { sel = i; draw(); }; b.addEventListener('click', go); b.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } }); g.append(b);
+    });
+    box.append(g);
+  });
+  const draw = () => { cv.redraw(); const r = A[head][sel].map((p, j) => [p, j]).sort((x, y) => y[0] - x[0]).filter((x) => x[0] >= 5).slice(0, 3); line.textContent = `${NAME[head]}：“${T[sel]}”这个位置取来的内容，${r.map(([p, j]) => `${p}% 来自${j === sel ? '自己' : `“${T[j]}”`}`).join('，')}。`; };
+  st.append(ctl(seg('换一个头', Object.keys(NAME).map((k) => [k, NAME[k]]), head, (v) => { head = v; draw(); })), cv, line, prov('GPT-2 small 的真实权重。层和头从 1 数起；论文和代码多从 0 数起，写成 4.3、4.11、5.1。第一个词左边没有别的词，只能看自己。')); draw();
+};
+/* All four positions of the worked example at once, with and without the mask. Numbers from D.A51 in walks/qkvfrom.js */
+DEMOS['ch51-map'] = (st) => {
+  const { T, att } = D.A51; let all = 'no'; let sel = 3; const line = say();
+  const cv = canvas((box, W) => {
+    const lab = 62; const c = Math.min(92, (W - lab) / 4); const rh = 46; const top = 56; const H = top + 4 * rh + 4; const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, style: 'fill:var(--ink);font-size:15px', role: 'img', 'aria-label': '四行四列的注意力权重' });
+    g.append(s('text', { x: lab, y: 15, style: 'fill:var(--ink2);font-size:14px', text: '一列：被看的词' })); T.forEach((t, j) => g.append(s('text', { x: lab + (j + 0.5) * c, y: 43, 'text-anchor': 'middle', text: t })));
+    T.forEach((t, i) => { const w = att(i, all === 'yes').w; const y = top + i * rh; const b = s('g', { style: 'cursor:pointer', role: 'button', tabindex: 0, 'aria-label': `看“${t}”这一行` }, s('rect', { x: 0, y, width: lab + 4 * c, height: rh, fill: 'transparent' }), s('text', { x: 4, y: y + rh / 2 + 5, style: i === sel ? 'font-weight:600;fill:var(--s1)' : null, text: t }));
+      w.forEach((p, j) => { const off = all === 'no' && j > i; b.append(s('rect', { x: lab + j * c + 2, y: y + 2, width: c - 4, height: rh - 4, rx: 7, style: off ? 'fill:none;stroke:var(--line);stroke-dasharray:3 3' : `fill:color-mix(in oklab, var(--s1) ${Math.round(6 + p * 60)}%, var(--bg))` }), s('text', { x: lab + (j + 0.5) * c, y: y + rh / 2 + 5, 'text-anchor': 'middle', style: off ? 'fill:var(--ink2);font-size:13px' : null, text: off ? '遮住' : pct(p) })); });
+      if (i === sel) b.append(s('rect', { x: lab, y, width: 4 * c, height: rh, rx: 9, fill: 'none', style: 'stroke:var(--s1)', 'stroke-width': 2 })); const go = () => { sel = i; draw(); }; b.addEventListener('click', go); b.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } }); g.append(b); });
+    box.append(g);
+  });
+  const draw = () => { cv.redraw(); const w = att(sel, all === 'yes').w; const n = all === 'yes' ? 4 : sel + 1; const m = w.indexOf(Math.max(...w)); line.textContent = `蓝框是“${T[sel]}”这一行：四个格子是“${T[sel]}”分给各个词的权重，加起来 100%。` + (n === 1 ? '左边没有别的词，只能全给自己。' : `最大的一份给了${m === sel ? '自己' : `“${T[m]}”`}，${pct(w[m])}。`); };
+  st.append(ctl(seg('能看哪些词', [['no', '只看前文（GPT）'], ['yes', '全句都看（BERT）']], all, (v) => { all = v; draw(); })), cv, line, prov('和上面两张图用同一组编的数，由同样的四步算出，四舍五入到整数。')); draw();
+};
+
+}
+{ /* ch52.js */
+/* Lesson 6. Real numbers of GPT-2 small reading "She drank a cup of", last position: lab/walk_ch52_53.py */
+const CH52 = {
+  L: [{"x":[-0.05,-0.01,0.16,0.04],"sd1":0.18,"mu1":-0.0,"n1":[-0.06,0.02,0.08,0.04],"at":[1.22,0.46,-0.62,-0.01],"y":[1.17,0.46,-0.46,0.02],"sd2":1.08,"n2":[0.18,0.12,-0.09,0.02],"act":[0.12,-0.01,-0.02,-0.1,-0.13,-0.04],"on":167,"ff":[1.06,0.54,-0.25,0.9],"z":[2.23,1.0,-0.71,0.93],"look":[0.266,0.143,0.174,0.115,0.303],"len":5.0,"nlen":2.5},{"x":[2.23,1.0,-0.71,0.93],"sd1":1.96,"mu1":0.02,"n1":[0.23,0.1,-0.09,0.11],"at":[0.27,0.14,-0.16,-0.37],"y":[2.5,1.14,-0.88,0.55],"sd2":1.95,"n2":[0.31,0.17,-0.13,0.05],"act":[-0.0,-0.0,-0.08,-0.03,-0.06,-0.13],"on":244,"ff":[-0.07,0.2,0.24,-0.16],"z":[2.43,1.34,-0.64,0.39],"look":[0.455,0.089,0.126,0.106,0.224],"len":54.3,"nlen":3.5},{"x":[2.43,1.34,-0.64,0.39],"sd1":1.91,"mu1":0.01,"n1":[0.24,0.15,-0.08,0.05],"at":[0.72,0.17,-0.63,-0.28],"y":[3.15,1.52,-1.27,0.11],"sd2":2.0,"n2":[0.46,0.26,-0.18,-0.01],"act":[-0.1,-0.04,0.3,-0.06,-0.04,-0.01],"on":274,"ff":[-0.08,0.57,0.25,-0.74],"z":[3.07,2.08,-1.01,-0.63],"look":[0.418,0.11,0.076,0.304,0.092],"len":53.0,"nlen":7.5},{"x":[3.07,2.08,-1.01,-0.63],"sd1":2.06,"mu1":0.0,"n1":[0.43,0.31,-0.15,-0.1],"at":[0.43,0.12,-0.58,-0.49],"y":[3.5,2.2,-1.6,-1.12],"sd2":2.17,"n2":[0.48,0.35,-0.18,-0.2],"act":[-0.05,-0.17,-0.01,-0.14,-0.07,-0.17],"on":293,"ff":[0.25,-0.84,0.11,-0.25],"z":[3.74,1.37,-1.49,-1.36],"look":[0.458,0.117,0.082,0.289,0.055],"len":57.1,"nlen":9.7},{"x":[3.74,1.37,-1.49,-1.36],"sd1":2.29,"mu1":-0.02,"n1":[0.51,0.21,-0.2,-0.19],"at":[-0.02,-0.32,-0.4,-0.54],"y":[3.73,1.05,-1.89,-1.9],"sd2":2.4,"n2":[0.44,0.12,-0.19,-0.21],"act":[0.04,-0.0,-0.02,-0.01,0.06,0.38],"on":306,"ff":[0.68,-0.53,0.34,-0.32],"z":[4.41,0.52,-1.55,-2.23],"look":[0.499,0.086,0.04,0.314,0.061],"len":63.5,"nlen":9.1},{"x":[4.41,0.52,-1.55,-2.23],"sd1":2.67,"mu1":-0.01,"n1":[0.59,0.1,-0.22,-0.29],"at":[0.25,-0.09,-0.19,-0.47],"y":[4.66,0.43,-1.74,-2.7],"sd2":2.79,"n2":[0.49,0.06,-0.14,-0.25],"act":[-0.17,-0.17,-0.06,-0.03,0.05,-0.07],"on":411,"ff":[1.35,0.18,-0.39,0.31],"z":[6.01,0.6,-2.13,-2.39],"look":[0.789,0.039,0.018,0.142,0.012],"len":73.9,"nlen":10.8},{"x":[6.01,0.6,-2.13,-2.39],"sd1":3.07,"mu1":-0.01,"n1":[0.67,0.08,-0.23,-0.25],"at":[0.13,-0.41,-0.63,-0.67],"y":[6.14,0.19,-2.76,-3.06],"sd2":3.2,"n2":[0.54,0.03,-0.22,-0.23],"act":[0.34,-0.16,-0.08,-0.11,0.06,-0.01],"on":378,"ff":[0.28,-0.81,0.01,0.3],"z":[6.41,-0.62,-2.75,-2.77],"look":[0.742,0.062,0.055,0.118,0.024],"len":85.0,"nlen":10.0},{"x":[6.41,-0.62,-2.75,-2.77],"sd1":3.32,"mu1":0.0,"n1":[0.72,-0.05,-0.28,-0.29],"at":[0.56,-0.89,-0.15,-0.69],"y":[6.97,-1.51,-2.9,-3.46],"sd2":3.47,"n2":[0.56,-0.08,-0.19,-0.21],"act":[-0.16,-0.06,0.49,-0.09,-0.09,0.07],"on":353,"ff":[0.4,0.61,-0.13,-0.42],"z":[7.37,-0.9,-3.02,-3.88],"look":[0.831,0.08,0.037,0.045,0.006],"len":91.9,"nlen":10.5},{"x":[7.37,-0.9,-3.02,-3.88],"sd1":3.83,"mu1":0.03,"n1":[0.7,-0.07,-0.25,-0.33],"at":[0.75,0.23,-0.18,-0.88],"y":[8.12,-0.67,-3.2,-4.76],"sd2":4.12,"n2":[0.53,-0.01,-0.17,-0.26],"act":[-0.13,1.69,-0.09,-0.17,-0.17,-0.17],"on":379,"ff":[-0.46,-0.69,0.02,0.61],"z":[7.66,-1.35,-3.18,-4.15],"look":[0.702,0.125,0.053,0.101,0.02],"len":106.3,"nlen":9.9},{"x":[7.66,-1.35,-3.18,-4.15],"sd1":4.63,"mu1":0.05,"n1":[0.66,-0.1,-0.21,-0.31],"at":[-0.19,1.67,0.67,0.16],"y":[7.47,0.32,-2.52,-3.99],"sd2":5.06,"n2":[0.44,0.03,-0.1,-0.15],"act":[-0.07,-0.11,-0.02,-0.17,0.4,-0.04],"on":311,"ff":[-0.82,-0.72,1.28,-0.78],"z":[6.66,-0.4,-1.24,-4.77],"look":[0.746,0.115,0.034,0.079,0.027],"len":128.3,"nlen":9.5},{"x":[6.66,-0.4,-1.24,-4.77],"sd1":6.23,"mu1":0.1,"n1":[0.48,-0.02,-0.03,-0.27],"at":[0.22,1.24,-0.07,-0.15],"y":[6.87,0.84,-1.31,-4.92],"sd2":6.51,"n2":[0.3,0.04,-0.04,-0.16],"act":[-0.13,0.93,-0.07,0.04,-0.13,-0.09],"on":319,"ff":[-0.17,0.32,4.23,1.61],"z":[6.7,1.17,2.92,-3.32],"look":[0.833,0.087,0.018,0.042,0.019],"len":172.8,"nlen":8.5},{"x":[6.7,1.17,2.92,-3.32],"sd1":8.71,"mu1":0.21,"n1":[0.45,0.06,0.22,-0.17],"at":[0.33,0.39,-0.54,-0.71],"y":[7.03,1.55,2.38,-4.03],"sd2":14.82,"n2":[0.24,0.07,0.13,-0.13],"act":[-0.15,-0.1,-0.1,-0.14,-0.08,-0.1],"on":355,"ff":[1.02,0.44,1.65,1.68],"z":[8.04,1.99,4.03,-2.35],"look":[0.644,0.186,0.064,0.047,0.058],"len":241.4,"nlen":8.4}],
+  top: [['coffee', 0.3201], ['tea', 0.2111], ['water', 0.0506], ['wine', 0.0307], ['milk', 0.0182]],
+  wte: [-0.06, 0.02, 0.03, 0.04], wpe: [0.01, -0.03, 0.13, -0.01], words: ['She', 'drank', 'a', 'cup', 'of'], ids: [3347, 24070, 257, 6508, 286],
+  num: (x, d = 2) => (Math.abs(x) >= 100 ? Math.round(x) : x.toFixed(d)).toString().replace('-', '−').replace(/^−(0\.?0*)$/, '$1'),
+  mix: (c, p) => `color-mix(in oklab, var(${c}) ${p}%, var(--bg))`,
+};
+window.CH52 = CH52;
+/* the block as one row of six parts, with the part under discussion lit */
+CH52.strip = (on) => canvas((box, W) => {
+  const slim = W < 480; const x0 = slim ? 0 : 104; const N = ['归一化', '注意力', '相加', '归一化', slim ? '前馈' : '前馈网络', '相加']; const w = (W - x0) / 6;
+  const g = s('svg', { viewBox: `0 0 ${W} 34`, height: 34, role: 'img', 'aria-label': `在一个 block 里的位置：${on.map((i) => N[i]).join('、')}` });
+  if (!slim) g.append(s('text', { x: 0, y: 22, style: 'font-size:14px;fill:var(--ink2)', text: '在 block 里：' }));
+  g.append(s('line', { x1: x0, x2: W, y1: 17, y2: 17, style: 'stroke:var(--line);stroke-width:3' }));
+  N.forEach((t, i) => { const lit = on.includes(i); g.append(s('rect', { x: x0 + i * w + 4, y: 3, width: w - 8, height: 28, rx: 8, style: `fill:${lit ? 'var(--s1)' : 'var(--tint)'}` }), s('text', { x: x0 + (i + 0.5) * w, y: 22, 'text-anchor': 'middle', style: `font-size:${slim ? 13 : 14}px;font-weight:${lit ? 600 : 400};fill:${lit ? '#fff' : 'var(--ink2)'}`, text: t })); });
+  box.append(g);
+});
+
+DEMOS['ch52-machine'] = (st) => {
+  const { L, mix, num, words, ids, top, wte, wpe } = CH52; let sel = null; let part = null;
+  const NAME = { n1: '归一化（第一次）', at: '注意力', a1: '相加（第一次）', n2: '归一化（第二次）', ff: '前馈网络', a2: '相加（第二次）' };
+  const crumbs = h('div', { class: 'ctl' }); const line = say();
+  const go = (a, b) => { sel = a; part = b; draw(); };
+  const TXT = {
+    0: '蓝线是数据走的路。左边进来 5 个 token，右边给出下一个 token 的概率。先点中间任何一个标着数字的 block。',
+    emb: '嵌入：按编号取一行，再加上位置那一行，得到“of”最初的 768 个数。每个 token 都这样换，得到 5 行 768 列的一张表。',
+    out: '输出：拿“of”的最后状态和词表里 50257 个 token 各比一次，得到分数，再变成概率。这里列出前五名。',
+  };
+  const PT = {
+    n1: (q) => `归一化：“of”的 768 个数，平均是 ${num(q.mu1)}，散开的程度（标准差）是 ${num(q.sd1)}。每个数减去平均、除以标准差，再乘上、加上训练出来的数。`,
+    at: () => '注意力：“of”从五个位置取信息。线越粗，取得越多；百分比是这一层 12 个头的平均。',
+    a1: () => '相加：注意力算出的一行，和原来的一行逐个相加。原来的数还在里面。',
+    n2: (q) => `归一化：加过注意力以后，标准差是 ${num(q.sd2)}，再调整一次，才交给前馈网络。`,
+    ff: (q) => `前馈网络：768 个数先变成 3072 个，小于 0 的压到接近 0，再变回 768 个。这一次，3072 个数里有 ${q.on} 个明显大于 0。`,
+    a2: () => '相加：前馈网络算出的一行再加上去，就是这个 block 交给下一个 block 的结果。',
+  };
+  const cv = canvas((box, W) => {
+    const slim = W < 480; const H1 = sel !== null ? 128 : 156; const lv2 = sel !== null; const isB = typeof sel === 'number'; const H2 = !lv2 ? 0 : isB ? 176 : 206; const H3 = isB && part ? 206 : 0; const H = H1 + (lv2 ? H2 + 26 : 0) + (H3 ? H3 + 26 : 0);
+    const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, style: 'font-size:14px', role: 'group', 'aria-label': 'GPT-2 small 的整机图，可以逐层点开' });
+    const T = (x, y, text, o = {}) => g.append(s('text', { x, y, 'text-anchor': o.a || 'middle', 'font-weight': o.b ? 600 : null, style: `fill:${o.c || 'var(--ink)'};font-size:${o.z || 14}px;pointer-events:none`, text }));
+    const R = (x, y, w, hh, f, o = {}) => g.append(s('rect', { x, y, width: w, height: hh, rx: o.r === undefined ? 8 : o.r, style: `fill:${f};stroke:${o.s || 'none'};stroke-width:2` }));
+    const hit = (x, y, w, hh, label, fn) => { const e = s('rect', { x, y, width: w, height: hh, rx: 8, fill: 'transparent', style: 'cursor:pointer', role: 'button', tabindex: 0, 'aria-label': label, on: { click: fn, keydown: (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); fn(); } } } }); g.append(e); };
+    const fan = (a, b, y0, y1, l, r) => g.append(s('path', { d: `M${a} ${y0}L${b} ${y0}L${r} ${y1}L${l} ${y1}Z`, style: `fill:${mix('--s1', 12)}` }));
+    /* 1: the whole model */
+    const y0 = 28; const bh = 92; const cy = y0 + bh / 2; const tw = slim ? 44 : 60; const ew = slim ? 28 : 52; const ow = slim ? 46 : 92; const gp = slim ? 5 : 10; const bx0 = tw + ew + 2 * gp; const bx1 = W - ow - ew - 2 * gp; const bw = (bx1 - bx0) / 12;
+    g.append(s('line', { x1: tw, x2: W - ow, y1: cy, y2: cy, style: 'stroke:var(--s1);stroke-width:6' }));
+    T(0, 15, '整个模型', { a: 'start', b: 1 }); T((bx0 + bx1) / 2, 15, lv2 ? (slim ? '进出都是 5 × 768' : '12 个 block，每个进、出都是 5 行 × 768 列') : '12 个 block，构造相同', { c: 'var(--ink2)', z: slim ? 13 : 14 }); T(W, 15, slim ? '下一个' : '下一个 token', { a: 'end', c: 'var(--ink2)' });
+    words.forEach((t, i) => { R(0, y0 + i * 18.6, tw, 16.5, i === 4 ? mix('--s1', 26) : 'var(--tint)', { r: 5 }); T(tw / 2, y0 + i * 18.6 + 13, t, { z: 13, b: i === 4 }); });
+    const col = (x, label, id) => { const on = sel === id; R(x, y0, ew, bh, on ? 'var(--s1)' : 'var(--tint)', { s: on ? 'var(--s1)' : 'var(--line)' }); label.split('').forEach((c, i) => T(x + ew / 2, cy - (label.length - 1) * 10 + i * 20 + 5, c, { c: on ? '#fff' : null })); hit(x, y0, ew, bh, `打开${label}`, () => go(on ? null : id, null)); };
+    col(tw + gp, '嵌入', 'emb'); col(W - ow - gp - ew, '输出', 'out');
+    for (let i = 0; i < 12; i += 1) { const on = sel === i; const x = bx0 + i * bw; R(x + 1.5, y0, bw - 3, bh, on ? 'var(--s1)' : mix('--s1', 14), { r: slim ? 4 : 8 }); T(x + bw / 2, cy + 5, String(i + 1), { c: on ? '#fff' : null, b: on, z: slim ? 13 : 15 }); hit(x, y0, bw, bh, `打开第 ${i + 1} 个 block`, () => go(on ? null : i, on ? null : part)); }
+    top.slice(0, 4).forEach(([t, p], i) => { T(W - ow + 4, y0 + 18 + i * 22, slim ? t : `${t} ${pct(p)}`, { a: 'start', z: 13, b: i === 0 }); });
+    if (!lv2) T((bx0 + bx1) / 2, H1 - 14, '先点一个 block 打开', { c: 'var(--s1)', b: 1 });
+    if (!lv2) { box.append(g); return; }
+    const p2 = H1 + 26; const a = isB ? bx0 + sel * bw : sel === 'emb' ? tw + gp : W - ow - gp - ew; fan(a, a + (isB ? bw : ew), y0 + bh + 2, p2, 0, W); R(1, p2, W - 2, H2, 'var(--bg)', { s: 'var(--s1)', r: 14 });
+    /* rows of numbers used by the panels */
+    const lab = slim ? 74 : 150; const n = slim ? 3 : 4; const cw = (W - lab - 42) / n;
+    const row = (y, name, v, c, sign, k = n) => { const w = (W - lab - 42) / k; T(14, y + 5, name, { a: 'start', c: 'var(--ink2)', z: slim ? 13 : 14 }); for (let i = 0; i < k; i += 1) { R(lab + i * w + 2, y - 14, w - 4, 28, c); T(lab + (i + 0.5) * w, y + 5, (sign && v[i] >= 0 ? '+' : '') + num(v[i], slim && k > 4 ? 1 : 2), { b: 1 }); } T(W - 24, y + 4, '…', { c: 'var(--ink2)' }); };
+    if (sel === 'emb') {
+      T(14, p2 + 24, '嵌入：编号换成一行数', { a: 'start', b: 1 }); words.forEach((t, i) => { const w = (W - 28) / 5; R(14 + i * w + 2, p2 + 38, w - 4, 26, i === 4 ? mix('--s1', 26) : 'var(--tint)'); T(14 + (i + 0.5) * w, p2 + 56, slim ? String(ids[i]) : `${t} ${ids[i]}`, { b: i === 4 }); });
+      row(p2 + 92, slim ? 'of 的行' : '“of”取出的行', wte, 'var(--tint)'); row(p2 + 126, slim ? '位置 5' : '第 5 个位置的行', wpe, mix('--s2', 22), true); row(p2 + 170, '相加', L[0].x, mix('--s1', 26)); g.append(s('line', { x1: 14, x2: W - 14, y1: p2 + 148, y2: p2 + 148, style: 'stroke:var(--line)' })); box.append(g); return;
+    }
+    if (sel === 'out') {
+      T(14, p2 + 24, '输出：给词表里每个 token 一个概率', { a: 'start', b: 1 }); const full = W - 80 - 66; top.forEach(([t, p], i) => { const y = p2 + 52 + i * 28; T(72, y + 5, t, { a: 'end' }); R(84, y - 9, p / 0.33 * full, 18, i ? 'var(--mute)' : 'var(--s1)', { r: 4 }); T(84 + p / 0.33 * full + 8, y + 5, pct(p), { a: 'start', b: 1 }); }); T(14, p2 + 196, '其余 50252 个 token 合起来 37%', { a: 'start', c: 'var(--ink2)' }); box.append(g); return;
+    }
+    /* 2: one block */
+    const q = L[sel]; const my = p2 + 138; T(14, p2 + 24, `第 ${sel + 1} 个 block`, { a: 'start', b: 1 }); T(W - 14, p2 + 24, part ? '点别的零件可以换' : '再点一个零件', { a: 'end', c: part ? 'var(--ink2)' : 'var(--s1)', b: !part });
+    g.append(s('line', { x1: 10, x2: W - 10, y1: my, y2: my, style: 'stroke:var(--s1);stroke-width:6' })); const hw = (W - 24) / 2; const by = p2 + 44; const bhh = 46; const boxes = {};
+    [['n1', 'at', 'a1'], ['n2', 'ff', 'a2']].forEach((P, k) => {
+      const x = 12 + k * hw; const nx = x + (slim ? 8 : 26); const nw = slim ? 46 : 78; const mx = nx + nw + (slim ? 8 : 24); const mw = slim ? 62 : 104; const ax = x + hw - (slim ? 18 : 34); const rr = 14;
+      const wire = (d) => g.append(s('path', { d, fill: 'none', style: 'stroke:var(--ink2);stroke-width:2' }));
+      wire(`M${nx + nw / 2} ${my - 3}L${nx + nw / 2} ${by + bhh}`); wire(`M${nx + nw} ${by + bhh / 2}L${mx} ${by + bhh / 2}`); wire(`M${mx + mw} ${by + bhh / 2}L${ax} ${by + bhh / 2}L${ax} ${my - rr}`);
+      [[P[0], nx, nw, ['归一化']], [P[1], mx, mw, k ? (slim ? ['前馈', '网络'] : ['前馈网络']) : ['注意力']]].forEach(([id, bx, w, t]) => { const on = part === id; R(bx, by, w, bhh, on ? 'var(--s1)' : id === 'at' || id === 'ff' ? mix(id === 'at' ? '--s1' : '--s2', 18) : 'var(--tint)', { s: on ? 'var(--s1)' : 'var(--line)' }); t.forEach((z, i) => T(bx + w / 2, by + bhh / 2 + 5 + (i - (t.length - 1) / 2) * 17, z, { c: on ? '#fff' : null, b: on, z: slim ? 13 : 14 })); hit(bx, by, w, bhh, NAME[id], () => go(sel, on ? null : id)); boxes[id] = [bx, bx + w, by + bhh]; });
+      const on = part === P[2]; g.append(s('circle', { cx: ax, cy: my, r: rr, style: `fill:${on ? 'var(--s1)' : 'var(--bg)'};stroke:var(--s1);stroke-width:2` })); T(ax, my + 6, '+', { b: 1, z: 18, c: on ? '#fff' : null }); hit(ax - 20, my - 20, 40, 40, NAME[P[2]], () => go(sel, on ? null : P[2])); boxes[P[2]] = [ax - rr, ax + rr, my + rr];
+    });
+    T(14, p2 + 168, '进：5 × 768', { a: 'start', c: 'var(--ink2)', z: 13 }); T(W / 2, p2 + 168, slim ? '蓝线：状态' : '蓝线：每个 token 的状态', { c: 'var(--ink2)', z: 13 }); T(W - 14, p2 + 168, '出：5 × 768', { a: 'end', c: 'var(--ink2)', z: 13 });
+    if (!part) { box.append(g); return; }
+    /* 3: one part */
+    const p3 = p2 + H2 + 26; const b = boxes[part]; fan(b[0], b[1], p2 + H2, p3, 0, W); R(1, p3, W - 2, H3 - 2, 'var(--bg)', { s: 'var(--s1)', r: 14 }); T(14, p3 + 24, NAME[part], { a: 'start', b: 1 }); T(W - 14, p3 + 24, slim ? '只看“of”这一行' : '只看“of”这一行，画出前几个数', { a: 'end', c: 'var(--ink2)', z: 13 });
+    const down = (y) => { g.append(s('path', { d: `M${lab + (W - lab - 42) / 2} ${y}v14m-5 -5l5 5l5 -5`, fill: 'none', style: 'stroke:var(--ink2);stroke-width:2' })); };
+    const rule = (y) => g.append(s('line', { x1: 14, x2: W - 14, y1: y, y2: y, style: 'stroke:var(--line)' }));
+    if (part === 'n1' || part === 'n2') { row(p3 + 70, '进来', part === 'n1' ? q.x : q.y, 'var(--tint)'); down(p3 + 98); T(lab + (W - lab - 42) / 2 + 14, p3 + 111, slim ? '减、除、再微调' : '减平均，除以标准差，再乘训练出来的数', { a: 'start', c: 'var(--ink2)', z: 13 }); row(p3 + 148, '出去', part === 'n1' ? q.n1 : q.n2, mix('--s1', 26)); }
+    if (part === 'a1') { row(p3 + 62, slim ? '原来' : '原来的状态', q.x, 'var(--tint)'); row(p3 + 102, slim ? '注意力' : '注意力算出的', q.at, mix('--s2', 22), true); rule(p3 + 128); row(p3 + 156, '加完', q.y, mix('--s1', 26)); }
+    if (part === 'a2') { row(p3 + 62, slim ? '原来' : '原来的状态', q.y, 'var(--tint)'); row(p3 + 102, slim ? '前馈' : '前馈网络算出的', q.ff, mix('--s2', 22), true); rule(p3 + 128); row(p3 + 156, slim ? '交出去' : '交给下一站', q.z, mix('--s1', 26)); }
+    if (part === 'at') {
+      const w = (W - 28) / 5; const X = (i) => 14 + (i + 0.5) * w; q.look.forEach((v, i) => g.append(s('path', { d: `M${X(i)} ${p3 + 86}C${X(i)} ${p3 + 122} ${W / 2} ${p3 + 112} ${W / 2} ${p3 + 148}`, fill: 'none', style: 'stroke:var(--s1);stroke-linecap:round', 'stroke-width': (1 + 16 * v).toFixed(1), opacity: 0.45 })));
+      words.forEach((t, i) => { R(X(i) - w / 2 + 3, p3 + 38, w - 6, 28, i === 4 ? mix('--s1', 26) : 'var(--tint)'); T(X(i), p3 + 57, t, { b: i === 4 }); T(X(i), p3 + 82, pct(q.look[i]), { b: 1, z: 13 }); }); row(p3 + 168, slim ? '取来的' : '取来的一行', q.at, mix('--s1', 26));
+    }
+    if (part === 'ff') { row(p3 + 58, '768 个数', q.n2, 'var(--tint)'); down(p3 + 77); row(p3 + 112, slim ? '3072 个' : '变成 3072 个', q.act, mix('--s2', 22), false, slim ? 4 : 6); down(p3 + 131); row(p3 + 166, slim ? '768 个' : '变回 768 个', q.ff, mix('--s1', 26)); }
+    box.append(g);
+  });
+  const draw = () => {
+    cv.redraw(); crumbs.textContent = ''; const isB = typeof sel === 'number'; crumbs.append(button('整个模型', () => go(null, null))); if (sel !== null) crumbs.append(h('span', { text: '›' }), button(isB ? `第 ${sel + 1} 个 block` : sel === 'emb' ? '嵌入' : '输出', () => go(sel, null))); if (part && isB) crumbs.append(h('span', { text: '›' }), button(NAME[part], () => {}));
+    line.textContent = sel === null ? TXT[0] : !isB ? TXT[sel] : part ? PT[part](L[sel]) : '一个 block 做两轮相同的动作：从蓝线上读出状态，归一化，交给一个零件计算，再把结果加回蓝线。第一轮的零件是注意力，第二轮是前馈网络。';
+  };
+  st.append(crumbs, cv, line, prov('数字全部来自真实的 GPT-2 small 读“She drank a cup of”（她喝了一杯……），保留两位小数，所以手算相加可能差 0.01。第 12 个 block 之后还有一次归一化，算在“输出”里。')); draw();
+};
+
+/* every addition to the first of the 768 numbers, block by block */
+DEMOS['ch52-stream'] = (st) => {
+  const { L, num } = CH52; const D = 0; let k = 0; const line = say(); const sg = (x) => (x < 0 ? '− ' : '+ ') + num(Math.abs(x));
+  const cv = canvas((box, W) => {
+    const slim = W < 480; const H = 236; const x0 = slim ? 30 : 40; const cw = (W - x0) / 13; const all = [0]; L.forEach((q) => all.push(q.x[D], q.y[D], q.z[D])); const hi = Math.max(...all); const lo = Math.min(...all); const Y = (v) => 14 + (hi - v) / (hi - lo) * (H - 52); const bw = cw / 2 - 3;
+    const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, style: 'font-size:13px', role: 'group', 'aria-label': '一个数经过 12 个 block，每次加上多少' });
+    g.append(s('line', { x1: x0, x2: W, y1: Y(0), y2: Y(0), style: 'stroke:var(--line)' }), s('text', { x: x0 - 8, y: Y(0) + 5, 'text-anchor': 'end', style: 'fill:var(--ink2)', text: '0' }));
+    const bar = (x, a, b, c) => g.append(s('rect', { x, y: Math.min(Y(a), Y(b)), width: bw, height: Math.max(1.5, Math.abs(Y(a) - Y(b))), rx: 2, style: `fill:${c}` })); const step = (xa, xb, v) => g.append(s('line', { x1: xa, x2: xb, y1: Y(v), y2: Y(v), style: 'stroke:var(--ink2)', 'stroke-dasharray': '2 2' }));
+    L.forEach((q, i) => {
+      const x = x0 + (i + 1) * cw; if (i === k) g.append(s('rect', { x, y: 4, width: cw - 1, height: H - 8, rx: 8, style: 'fill:var(--tint)' }));
+      step(x - 3, x + cw, q.x[D]); bar(x + 2, q.x[D], q.y[D], 'var(--s1)'); step(x + 2, x + cw, q.y[D]); bar(x + 3 + bw, q.y[D], q.z[D], 'var(--s2)');
+      g.append(s('text', { x: x + cw / 2, y: H - 12, 'text-anchor': 'middle', 'font-weight': i === k ? 600 : 400, style: `fill:${i === k ? 'var(--ink)' : 'var(--ink2)'}`, text: String(i + 1) }));
+      g.append(s('rect', { x, y: 0, width: cw, height: H, fill: 'transparent', style: 'cursor:pointer', role: 'button', tabindex: 0, 'aria-label': `第 ${i + 1} 个 block`, on: { click: () => { k = i; draw(); }, keydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); k = i; draw(); } } } }));
+    });
+    const v0 = L[0].x[D]; g.append(s('circle', { cx: x0 + cw / 2, cy: Y(v0), r: 5, style: 'fill:var(--ink)' }), s('text', { x: x0 + cw / 2, y: H - 12, 'text-anchor': 'middle', style: 'fill:var(--ink2)', text: slim ? '起' : '开始' }));
+    box.append(g);
+  });
+  const draw = () => { cv.redraw(); const q = L[k]; line.textContent = `第 ${k + 1} 个 block：${num(q.x[D])} ${sg(q.at[D])}（注意力）${sg(q.ff[D])}（前馈网络）= ${num(q.z[D])}。`; };
+  st.append(CH52.strip([2, 5]), legend([['注意力加上的', 'var(--s1)', true], ['前馈网络加上的', 'var(--s2)', true]]), cv, line, prov('GPT-2 small 读“She drank a cup of”，看“of”这一行 768 个数里的第 1 个。两位小数，相加可能差 0.01。')); draw();
+};
+
+/* how large the state grows, and what the parts are given after normalisation */
+DEMOS['ch52-norm'] = (st) => {
+  const { L, num } = CH52; let on = 0; const line = say();
+  const cv = canvas((box, W) => {
+    const slim = W < 480; const rh = 21; const H = 12 * rh + 26; const x0 = slim ? 36 : 92; const M = Math.max(...L.map((q) => q.len)) * 1.02; const full = W - x0 - 46; const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, style: 'font-size:14px', role: 'img', 'aria-label': '每个 block 进门时这一行数的长度' });
+    g.append(s('text', { x: 0, y: 14, style: 'fill:var(--ink2)', text: slim ? '第几个 block 前，这行数的长度' : '第几个 block 之前，“of”这一行 768 个数的长度' }));
+    L.forEach((q, i) => { const y = 36 + i * rh; const v = on ? q.nlen : q.len; const w = v / M * full; g.append(s('text', { x: x0 - 10, y: y + 5, 'text-anchor': 'end', text: slim ? String(i + 1) : `第 ${i + 1} 个` }), s('rect', { x: x0, y: y - 7, width: w, height: 14, rx: 4, style: `fill:var(${on ? '--s1' : '--s2'})` }), s('text', { x: x0 + w + 7, y: y + 5, 'font-weight': 600, text: num(v, 0) })); });
+    box.append(g);
+  });
+  const draw = () => { cv.redraw(); const v = L.map((q) => (on ? q.nlen : q.len)); line.textContent = on ? `归一化以后，最短 ${num(Math.min(...v), 0)}，最长 ${num(Math.max(...v), 0)}，最大和最小只差 ${num(Math.max(...v) / Math.min(...v), 0)} 倍。` : `不处理的话，从 ${num(v[0], 0)} 一路涨到 ${num(v[11], 0)}，差 ${num(v[11] / v[0], 0)} 倍，因为每个 block 都在往上加。`; };
+  st.append(CH52.strip([0, 3]), ctl(seg('看哪一种', [[0, '归一化之前'], [1, '归一化之后']], on, (v) => { on = v; draw(); })), cv, line, prov('GPT-2 small 读“She drank a cup of”。长度：768 个数各自平方，加起来再开平方。“之后”是第一次归一化的输出。')); draw();
+};
+
+/* where the parameters are; counted from the two configuration files */
+DEMOS['ch52-params'] = (st) => {
+  const gpt = (() => { const d = 768; return { name: 'GPT-2 small', r: [['嵌入表和位置表', 50257 * d + 1024 * d, `50257 × 768，加上位置 1024 × 768`], ['注意力', 12 * (4 * d * d + 4 * d), '12 层，每层 4 个 768 × 768 的矩阵，加上少量偏置'], ['前馈网络', 12 * (8 * d * d + 5 * d), '12 层，每层 768 × 3072 和 3072 × 768 两个矩阵，加上少量偏置'], ['归一化', 25 * 2 * d, '25 处，每处 2 × 768 个'], ['输出表', 0, '和嵌入表共用，不另占参数']] }; })();
+  const qwen = (() => { const d = 4096; const n = 36; return { name: 'Qwen3-8B', r: [['嵌入表', 151936 * d, '151936 × 4096'], ['注意力', n * (2 * d * d + 2 * d * 1024), '36 层，每层两个 4096 × 4096 和两个 4096 × 1024 的矩阵'], ['前馈网络', n * 3 * d * 12288, '36 层，每层三个 4096 × 12288 的矩阵'], ['归一化', (2 * n + 1) * d + n * 2 * 128, '每处 4096 个，另有很小的两组'], ['输出表', 151936 * d, '151936 × 4096，没有和嵌入表共用']] }; })();
+  let m = gpt; let k = 2; const line = say(); const big = (x) => (x >= 1e8 ? (x / 1e8).toFixed(x >= 1e9 ? 1 : 2) + ' 亿' : x >= 1e4 ? Math.round(x / 1e4) + ' 万' : String(x));
+  const cv = canvas((box, W) => {
+    const slim = W < 480; const rh = 40; const H = m.r.length * rh + 6; const x0 = slim ? 78 : 130; const tot = m.r.reduce((a, r) => a + r[1], 0); const full = W - x0 - 130; const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, style: 'font-size:14px', role: 'group', 'aria-label': `${m.name} 的参数分布` });
+    m.r.forEach(([t, v], i) => { const y = 24 + i * rh; const w = v / tot / 0.7 * full; if (i === k) g.append(s('rect', { x: 0, y: y - 18, width: W, height: 36, rx: 9, style: 'fill:var(--tint)' })); g.append(s('text', { x: 8, y: y + 5, 'font-weight': i === k ? 600 : 400, text: slim ? t.replace('和位置表', '').replace('网络', '') : t }), s('rect', { x: x0, y: y - 10, width: Math.max(v ? 1.5 : 0, w), height: 20, rx: Math.min(5, w / 2), style: `fill:${i === 2 ? 'var(--s1)' : 'var(--mute)'}` }), s('text', { x: x0 + w + 8, y: y + 5, text: v ? `${big(v)}（${v / tot < 0.001 ? '不到 0.1%' : pct(v / tot, v / tot < 0.01 ? 1 : 0)}）` : '0' }), s('rect', { x: 0, y: y - 20, width: W, height: rh, fill: 'transparent', style: 'cursor:pointer', role: 'button', tabindex: 0, 'aria-label': t, on: { click: () => { k = i; draw(); } } })); });
+    box.append(g);
+  });
+  const draw = () => { cv.redraw(); const tot = m.r.reduce((a, r) => a + r[1], 0); line.textContent = `${m.name} 一共 ${big(tot)}个参数。${m.r[k][0]}：${m.r[k][2]}。`; };
+  st.append(ctl(seg('哪个模型', [[0, 'GPT-2 small'], [1, 'Qwen3-8B']], 0, (v) => { m = v ? qwen : gpt; draw(); })), cv, line, prov('按两个模型公开的配置逐项算出，条的长度按占总数的比例画。')); draw();
+};
+
+}
+{ /* ch53.js */
+/* Lesson 7. GPT-2 small after "She drank a cup of": lab/walk_ch52_53.py */
+DEMOS['ch53-loop'] = (st) => {
+  const G = [[[" coffee",0.32],[" tea",0.211],[" water",0.051],[" wine",0.031],[" milk",0.018]],[[" and",0.237],[",",0.125],[".",0.076],[" with",0.059],[" in",0.056]],[[" a",0.065],[" then",0.042],[" sat",0.028],[" was",0.025],[" took",0.025]],[[" glass",0.138],[" cup",0.123],[" few",0.047],[" bowl",0.032],[" bottle",0.023]],[[" of",0.975],[".",0.003],[",",0.003],[" and",0.002],["ful",0.001]],[[" wine",0.366],[" water",0.164],[" milk",0.071],[" tea",0.051],[" coffee",0.028]],[[".",0.248],[",",0.15],[" and",0.1],[" before",0.051],[" at",0.047]]]; const base = ['She', 'drank', 'a', 'cup', 'of']; let k = 0; const line = say();
+  const cv = canvas((box, W) => {
+    const slim = W < 480; const words = base.concat(G.slice(0, k).map((x) => x[0][0].trim())); const rows = G[Math.min(k, G.length - 1)]; const done = k >= G.length;
+    let x = 0; let y = 4; const at = words.map((t) => { const w = Math.max(30, t.length * 9 + 18); if (x + w > W - 50) { x = 0; y += 38; } const p = [x, y, w]; x += w + 6; return p; }); if (!done) at.push([x, y, 40]);
+    const top = slim ? 130 : 92; const H = top + 5 * 30 + 24; const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, style: 'font-size:15px', role: 'img', 'aria-label': `已经写到：${words.join(' ')}` });
+    at.forEach(([a, b, w], i) => { const isNew = i >= base.length && i < words.length; const blank = i === words.length; g.append(s('rect', { x: a, y: b, width: w, height: 30, rx: 8, style: `fill:${blank ? 'var(--bg)' : isNew ? 'color-mix(in oklab, var(--s1) 26%, var(--bg))' : 'var(--tint)'};stroke:${blank ? 'var(--s1)' : 'none'};stroke-width:1.5;stroke-dasharray:4 3` }), s('text', { x: a + w / 2, y: b + 20, 'text-anchor': 'middle', 'font-weight': isNew ? 600 : 400, text: blank ? '？' : words[i] })); });
+    if (!done) { g.append(s('text', { x: 0, y: top + 4, style: 'fill:var(--ink2);font-size:14px', text: `读完上面 ${words.length} 个 token，下一个的前五名：` })); const x0 = slim ? 78 : 96; const full = W - x0 - 54; rows.forEach(([t, p], i) => { const yy = top + 28 + i * 30; g.append(s('text', { x: x0 - 10, y: yy + 5, 'text-anchor': 'end', 'font-weight': i ? 400 : 600, text: t.trim() || '空格' }), s('rect', { x: x0, y: yy - 10, width: Math.max(2, p * full), height: 20, rx: Math.min(5, p * full / 2), style: `fill:${i ? 'var(--mute)' : 'var(--s1)'}` }), s('text', { x: x0 + p * full + 8, y: yy + 5, text: pct(p, p < 0.01 ? 1 : 0) })); }); }
+    box.append(g);
+  });
+  const next = button('接上第一名，再算一次', () => { if (k < G.length) k += 1; draw(); });
+  const draw = () => { cv.redraw(); next.disabled = k >= G.length; line.textContent = k === 0 ? '现在有 5 个 token。最高的是 coffee。' : k < G.length ? `刚接上“${G[k - 1][0][0].trim()}”。整句 ${5 + k} 个 token 送进去，得到一张新的概率表。` : `写了 ${G.length} 个 token，模型一共算了 ${G.length} 次。`; };
+  st.append(ctl(next, button('重新开始', () => { k = 0; draw(); })), cv, line, prov('GPT-2 small 的真实输出，每次都取概率最高的一个。')); draw();
+};
+
+DEMOS['ch53-pick'] = (st) => {
+  const NAMES = ["coffee","tea","water","wine","milk","beer","hot","the","cold","chocolate","his","red"]; const GAP = [0.0,-0.42,-1.85,-2.34,-2.87,-3.25,-3.47,-3.56,-3.84,-3.85,-4.02,-4.02,-4.17,-4.17,-4.19,-4.22,-4.33,-4.45,-4.49,-4.55,-4.61,-4.62,-4.63,-4.73,-4.81,-4.84,-4.88,-4.95,-4.96,-4.96,-4.97,-4.99,-5.01,-5.09,-5.09,-5.12,-5.13,-5.14,-5.15,-5.16,-5.17,-5.17,-5.21,-5.25,-5.28,-5.28,-5.3,-5.35,-5.36,-5.37,-5.39,-5.43,-5.43,-5.46,-5.5,-5.52,-5.53,-5.54,-5.56,-5.56,-5.58,-5.58,-5.61,-5.61,-5.64,-5.65,-5.66,-5.68,-5.7,-5.7,-5.74,-5.76,-5.77,-5.77,-5.78,-5.79,-5.85,-5.85,-5.87,-5.87,-5.87,-5.88,-5.88,-5.94,-5.95,-5.96,-5.99,-6.01,-6.01,-6.02,-6.02,-6.03,-6.04,-6.05,-6.08,-6.08,-6.09,-6.1,-6.13,-6.17,-6.17,-6.2,-6.25,-6.26,-6.27,-6.27,-6.27,-6.28,-6.29,-6.29,-6.31,-6.32,-6.32,-6.33,-6.35,-6.37,-6.38,-6.4,-6.41,-6.41,-6.42,-6.43,-6.43,-6.43,-6.44,-6.44,-6.45,-6.45,-6.46,-6.46,-6.48,-6.49,-6.5,-6.5,-6.51,-6.51,-6.52,-6.53,-6.55,-6.55,-6.55,-6.56,-6.57,-6.58,-6.58,-6.59,-6.59,-6.62,-6.65,-6.65,-6.66,-6.67,-6.68,-6.68,-6.71,-6.71,-6.72,-6.73,-6.74,-6.76,-6.77,-6.81,-6.81,-6.81,-6.82,-6.83,-6.84,-6.85,-6.86,-6.88,-6.89,-6.89,-6.9,-6.91,-6.91,-6.91,-6.92,-6.92,-6.92,-6.93,-6.93,-6.94,-6.96,-6.96,-6.97,-6.97,-6.97,-6.97,-6.98,-6.98,-6.99,-7.0,-7.0,-7.0,-7.0,-7.02,-7.03,-7.04,-7.04,-7.05,-7.05,-7.05,-7.06,-7.06,-7.06,-7.08,-7.08,-7.09,-7.1,-7.1,-7.1,-7.12,-7.12,-7.12,-7.13,-7.16,-7.16,-7.17,-7.17,-7.18,-7.18,-7.18,-7.19,-7.19,-7.19,-7.2,-7.2,-7.2,-7.2,-7.21,-7.21,-7.21,-7.22,-7.22,-7.22,-7.22,-7.23,-7.23,-7.24,-7.24,-7.24,-7.24,-7.26,-7.26,-7.26,-7.28,-7.28,-7.28,-7.29,-7.29,-7.31,-7.31,-7.31,-7.31,-7.32,-7.32,-7.32,-7.32,-7.34,-7.34,-7.34,-7.35,-7.35,-7.35,-7.36,-7.36,-7.36,-7.37,-7.37,-7.37,-7.38,-7.38,-7.39,-7.39,-7.39,-7.4,-7.4,-7.41,-7.41,-7.41,-7.42,-7.43,-7.43,-7.44,-7.45,-7.45,-7.45,-7.46,-7.46,-7.47,-7.47,-7.47,-7.48,-7.48,-7.48,-7.48,-7.49,-7.49,-7.5,-7.5]; const REST = [[-7.5,8],[-7.6,33],[-7.7,16],[-7.8,26],[-7.9,35],[-8.0,38],[-8.1,28],[-8.2,48],[-8.3,35],[-8.4,49],[-8.5,46],[-8.6,52],[-8.7,49],[-8.8,55],[-8.9,57],[-9.0,59],[-9.1,73],[-9.2,64],[-9.3,77],[-9.4,98],[-9.5,77],[-9.6,109],[-9.7,103],[-9.8,124],[-9.9,115],[-10.0,124],[-10.1,132],[-10.2,149],[-10.3,145],[-10.4,145],[-10.5,165],[-10.6,177],[-10.7,149],[-10.8,206],[-10.9,196],[-11.0,174],[-11.1,194],[-11.2,205],[-11.3,226],[-11.4,211],[-11.5,264],[-11.6,257],[-11.7,270],[-11.8,299],[-11.9,301],[-12.0,323],[-12.1,346],[-12.2,331],[-12.3,358],[-12.4,342],[-12.5,325],[-12.6,379],[-12.7,408],[-12.8,405],[-12.9,423],[-13.0,409],[-13.1,418],[-13.2,458],[-13.3,477],[-13.4,471],[-13.5,482],[-13.6,472],[-13.7,496],[-13.8,460],[-13.9,474],[-14.0,479],[-14.1,541],[-14.2,499],[-14.3,588],[-14.4,492],[-14.5,535],[-14.6,510],[-14.7,512],[-14.8,511],[-14.9,532],[-15.0,542],[-15.1,493],[-15.2,539],[-15.3,506],[-15.4,508],[-15.5,479],[-15.6,532],[-15.7,493],[-15.8,490],[-15.9,523],[-16.0,499],[-16.1,471],[-16.2,497],[-16.3,480],[-16.4,478],[-16.5,447],[-16.6,455],[-16.7,482],[-16.8,464],[-16.9,415],[-17.0,439],[-17.1,421],[-17.2,381],[-17.3,386],[-17.4,415],[-17.5,443],[-17.6,396],[-17.7,424],[-17.8,409],[-17.9,368],[-18.0,416],[-18.1,384],[-18.2,347],[-18.3,350],[-18.4,376],[-18.5,383],[-18.6,359],[-18.7,347],[-18.8,388],[-18.9,332],[-19.0,379],[-19.1,365],[-19.2,333],[-19.3,397],[-19.4,362],[-19.5,340],[-19.6,351],[-19.7,357],[-19.8,349],[-19.9,340],[-20.0,345],[-20.1,381],[-20.2,347],[-20.3,333],[-20.4,376],[-20.5,345],[-20.6,306],[-20.7,337],[-20.8,296],[-20.9,324],[-21.0,285],[-21.1,280],[-21.2,282],[-21.3,268],[-21.4,269],[-21.5,256],[-21.6,216],[-21.7,238],[-21.8,247],[-21.9,221],[-22.0,187],[-22.1,232],[-22.2,196],[-22.3,184],[-22.4,188],[-22.5,177],[-22.6,174],[-22.7,133],[-22.8,148],[-22.9,141],[-23.0,145],[-23.1,131],[-23.2,120],[-23.3,113],[-23.4,95],[-23.5,132],[-23.6,109],[-23.7,85],[-23.8,74],[-23.9,79],[-24.0,76],[-24.1,65],[-24.2,66],[-24.3,66],[-24.4,69],[-24.5,55],[-24.6,59],[-24.7,49],[-24.8,48],[-24.9,40],[-25.0,36],[-25.1,32],[-25.2,36],[-25.3,38],[-25.4,25],[-25.5,30],[-25.6,25],[-25.7,18],[-25.8,13],[-25.9,19],[-26.0,17],[-26.1,15],[-26.2,12],[-26.3,13],[-26.4,11],[-26.5,12],[-26.6,7],[-26.7,11],[-26.8,2],[-26.9,9],[-27.0,7],[-27.1,8],[-27.2,3],[-27.3,5],[-27.4,7],[-27.5,1],[-27.6,7],[-27.7,3],[-27.8,1],[-27.9,2],[-28.0,4],[-28.1,3],[-28.2,4],[-28.3,1],[-28.4,1],[-28.6,2],[-28.7,2],[-28.8,1],[-28.9,2],[-29.0,3],[-29.3,1],[-29.4,3],[-29.5,1],[-29.6,1],[-29.7,2],[-29.9,1],[-30.0,6],[-30.1,18],[-30.2,28],[-30.3,8],[-30.4,1],[-30.6,1],[-31.1,1]]; const N = 8;
+  let T = 1; let K = 0; let P = 1; let hits = null; const u = rng(11); const line = say(); let cur = null;
+  const calc = () => {
+    const a = GAP.map((g) => [Math.exp(g / T), 1]).concat(REST.map(([g, c]) => [Math.exp(g / T), c])); const Z = a.reduce((x, [w, c]) => x + w * c, 0); const cap = K || Infinity; let left = 0; let sum = 0; const kept = [];
+    for (const [w, c] of a) { const p = w / Z; let take = Math.min(c, cap - left); if (P < 1) take = Math.min(take, Math.max(0, Math.ceil((P - sum) / p - 1e-9))); if (take <= 0) { kept.push(0); continue; } left += take; sum += take * p; kept.push(take * p); }
+    const q = kept.map((x) => x / sum); return { p: a.map(([w, c]) => w * c / Z), q, left };
+  };
+  const cv = canvas((box, W) => {
+    const { p, q } = cur; const slim = W < 480; const rh = 27; const H = (N + 1) * rh + 8; const x0 = slim ? 78 : 96; const full = W - x0 - (hits ? 122 : 62); const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, style: 'font-size:15px', role: 'img', 'aria-label': '调整以后每个候选的概率' });
+    const rows = []; for (let i = 0; i < N; i += 1) rows.push([NAMES[i], q[i], p[i], hits && hits[i]]); const tail = (v) => v.slice(N).reduce((a, b) => a + b, 0); rows.push(['其余', tail(q), tail(p), hits && hits[N]]);
+    rows.forEach(([t, v, , c], i) => { const y = 18 + i * rh; const off = v < 1e-9; const w = v * full; g.append(s('text', { x: x0 - 10, y: y + 5, 'text-anchor': 'end', style: `fill:var(${off ? '--ink2' : '--ink'})`, text: t }), s('rect', { x: x0, y: y - 9, width: off ? 0 : Math.max(1.5, w), height: 18, rx: Math.min(4, w / 2), style: `fill:${i === N ? 'var(--mute)' : 'var(--s1)'}` }), s('text', { x: x0 + w + 8, y: y + 5, style: `fill:var(${off ? '--ink2' : '--ink'})`, text: off ? '去掉了' : pct(v, v < 0.01 ? 1 : 0) })); if (hits) g.append(s('text', { x: W, y: y + 5, 'text-anchor': 'end', 'font-weight': 600, style: 'fill:var(--s2)', text: c ? `${c} 次` : '' })); });
+    box.append(g);
+  });
+  const draw = (keep) => { cur = calc(); if (!keep) hits = null; cv.redraw(); if (!hits) line.textContent = T < 0.06 ? '温度接近 0，几乎总是选第一名，等于贪心。' : `现在有 ${cur.left} 个 token 可能被抽到。`; };
+  const pull = (n) => { hits = Array(N + 1).fill(0); let one = ''; for (let j = 0; j < n; j += 1) { let r = u(); let i = 0; while (i < cur.q.length - 1 && r >= cur.q[i]) { r -= cur.q[i]; i += 1; } hits[Math.min(i, N)] += 1; one = i < NAMES.length ? NAMES[i] : ''; } draw(true); line.textContent = n > 1 ? `抽了 ${n} 次，橙色数字是每个候选抽中的次数。第一名抽中 ${hits[0]} 次。` : one ? `这一次抽到 ${one}。` : '这一次抽到“其余”里的一个冷门 token。'; };
+  const KS = [0, 1, 3, 10, 50];
+  st.append(ctl(slider('温度', { min: 0.05, max: 2, step: 0.05, value: 1, fmt: (v) => v.toFixed(2) }, (v) => { T = v; draw(); }), slider('top-p', { min: 0.1, max: 1, step: 0.05, value: 1, fmt: (v) => (v >= 1 ? '不限' : v.toFixed(2)) }, (v) => { P = v; draw(); })), ctl(seg('top-k', KS.map((v) => [v, v ? `前 ${v} 名` : 'top-k 不限']), 0, (v) => { K = v; draw(); })), ctl(button('抽一个', () => pull(1)), button('抽 100 个', () => pull(100))), cv, line, prov('GPT-2 small 读完“She drank a cup of”给出的真实分数。前 300 名逐个计算，其余按分数每 0.1 一档合并计算。抽取用固定的随机数序列。')); draw();
+};
+
+DEMOS['ch53-steps'] = (st) => {
+  let n = 200; let on = 0; const M = 12; const line = say(); const f = (x) => Math.round(x).toLocaleString('en-US');
+  const cv = canvas((box, W) => {
+    const slim = W < 480; const H = 216; const x0 = 0; const cw = (W - x0) / M; const top = n + M; const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, style: 'font-size:14px', role: 'img', 'aria-label': '写每个 token 时要算几个位置' });
+    for (let i = 0; i < M; i += 1) { const v = on && i ? 1 : n + i; const hh = Math.max(2, v / top * (H - 62)); const x = x0 + i * cw; const y = H - 34 - hh; const fresh = i ? 1 : n; const fh = Math.max(2, fresh / top * (H - 62)); g.append(s('rect', { x: x + 3, y, width: cw - 6, height: hh, rx: Math.min(4, hh / 2), style: `fill:var(${i && !on ? '--s2' : '--s1'})` })); if (i && !on) g.append(s('rect', { x: x + 3, y: H - 34 - fh, width: cw - 6, height: fh, style: 'fill:var(--s1)' })); g.append(s('text', { x: x + cw / 2, y: y - 6, 'text-anchor': 'middle', style: `font-size:${slim ? 11 : 14}px`, 'font-weight': 600, text: String(v) }), s('text', { x: x + cw / 2, y: H - 14, 'text-anchor': 'middle', style: 'fill:var(--ink2)', text: String(i + 1) })); }
+    box.append(g);
+  });
+  const draw = () => { cv.redraw(); const no = M * n + M * (M - 1) / 2; const yes = n + M - 1; line.textContent = on ? `存下来：12 个 token 一共算 ${f(yes)} 个位置。第 1 个要算 ${n} 个，后面每个只算 1 个。` : `不存：12 个 token 一共算 ${f(no)} 个位置，存下来只要 ${f(yes)} 个。`; };
+  st.append(ctl(seg('缓存', [[0, '不用缓存'], [1, '用缓存']], on, (v) => { on = v; draw(); }), slider('提问有多长（token）', { min: 10, max: 1000, step: 10, value: n }, (v) => { n = v; draw(); })), legend([['新的位置', 'var(--s1)', true], ['重复计算的位置', 'var(--s2)', true]]), cv, line, prov('横排是写出的第 1 到第 12 个 token，数字是写这个 token 时要送过所有 block 的位置数，由公式算出。')); draw();
+};
+
+DEMOS['ch53-size'] = (st) => {
+  const MS = [['GPT-2 small', 12, 12, 64], ['Qwen3-8B', 36, 8, 128]]; let m = 1; let e = 13; let b = 2; let u = 1; const line = say();
+  const size = (x) => (x >= 2 ** 30 ? (x / 2 ** 30).toFixed(x >= 100 * 2 ** 30 ? 0 : 1) + ' GB' : x >= 2 ** 20 ? (x / 2 ** 20).toFixed(0) + ' MB' : (x / 2 ** 10).toFixed(0) + ' KB'); const len = (v) => (v >= 10 ? 2 ** (v - 10) + 'K' : String(2 ** v));
+  const cv = canvas((box, W) => {
+    const [, L, H0, D] = MS[m]; const x = 2 * L * H0 * D * b * 2 ** e * u; const card = 24 * 2 ** 30; const H = 116; const r = x / card; const full = W - 2; const scale = r > 1 ? 1 / r : 1; const cwid = full * scale; const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, style: 'font-size:14px', role: 'img', 'aria-label': `缓存 ${size(x)}` });
+    g.append(s('text', { x: 0, y: 16, 'font-weight': 600, text: `缓存 ${size(x)}` }), s('rect', { x: 1, y: 26, width: Math.max(2, full * r * scale), height: 26, rx: 6, style: `fill:var(${r > 1 ? '--s2' : '--s1'})` }), s('rect', { x: 1, y: 64, width: cwid, height: 26, rx: 6, style: 'fill:var(--tint);stroke:var(--line)' }), s('text', { x: 0, y: 110, style: 'fill:var(--ink2)', text: '一张 24 GB 显卡的全部显存' })); box.append(g);
+  });
+  const draw = () => { cv.redraw(); const [t, L, H0, D] = MS[m]; const per = 2 * L * H0 * D; line.textContent = `${t} 每读一个 token 要存 2 × ${L} × ${H0} × ${D} = ${per.toLocaleString('en-US')} 个数，每个数 ${b} 字节，共 ${size(per * b)}。乘上 ${len(e)} 个 token${u > 1 ? `，再乘 ${u} 段对话` : ''}，就是图上的蓝条。`.replace('蓝条', 2 * L * H0 * D * b * 2 ** e * u > 24 * 2 ** 30 ? '橙条，一张卡放不下' : '蓝条'); };
+  const max = () => (m ? 15 : 10); const box = h('div', {}); const build = () => { e = Math.min(e, max()); box.textContent = ''; box.append(ctl(slider('长度（token）', { min: 7, max: max(), step: 1, value: e, fmt: len }, (v) => { e = v; draw(); }), slider('同时几段对话', { min: 1, max: 32, step: 1, value: u }, (v) => { u = v; draw(); }))); };
+  st.append(ctl(seg('哪个模型', MS.map((x, i) => [i, x[0]]), m, (v) => { m = v; if (m) e = 13; build(); draw(); }), seg('每个数', [[2, '2 字节'], [1, '1 字节']], b, (v) => { b = v; draw(); })), box, cv, line, prov('按公开配置计算，1 GB 按 2³⁰ 字节，1K 是 1024。GPT-2 small 最长 1024 个 token。没有算模型参数本身占的显存。')); build(); draw();
+};
+
+}
+{ /* ch54.js */
+/* Qwen3-8B, from its config.json: 36 layers, width 4096, 32 heads of 128, 8 groups of key and value, feed-forward 12288, vocabulary 151936, 2 bytes a number */
+const ch54m = (() => { const L = 36; const d = 4096; const kv = 8 * 128; const lin = L * (2 * d * d + 2 * d * kv + 3 * d * 12288); return { lin, pair: (n) => L * d * n, kv: 2 * kv * L * 2, weights: (lin + 2 * 151936 * d) * 2 }; })();
+
+/* one cell = one score; cells keep their size, so the picture itself grows */
+DEMOS['ch54-grid'] = (st) => {
+  const N = [4, 8, 16, 32]; let k = 1; const line = say(); const cells = (n) => n * (n + 1) / 2;
+  const cv = canvas((box, W) => {
+    const S = W < 480 ? 160 : 256; const c = S / 32; const n = N[k]; const H = S + 32; const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': `${n} 个 token 要打 ${cells(n)} 个分数` });
+    g.append(s('rect', { x: 0.5, y: 26.5, width: S, height: S, rx: 4, fill: 'none', style: 'stroke:var(--hair)' }), s('text', { x: 0, y: 13, text: W < 480 ? '横竖都是 token' : '一行是一个 token，往左看' }));
+    for (let r = 0; r < n; r += 1) for (let q = 0; q <= r; q += 1) g.append(s('rect', { x: q * c + 1, y: 27 + r * c, width: c - 1, height: c - 1, rx: 1, style: `fill:var(--s1);opacity:${r >= n / 2 ? 1 : 0.45}` }));
+    const x = S + (W < 480 ? 22 : 60); const x2 = W < 480 ? x + 66 : x + 130; g.append(s('text', { x, y: 40, text: W < 480 ? '长度' : 'token 数' }), s('text', { x: x2, y: 40, text: '要打的分数' }));
+    N.forEach((m, i) => { const y = 74 + i * (W < 480 ? 30 : 40); const on = i === k; if (i <= k) g.append(s('text', { x, y, 'font-weight': on ? 650 : null, text: String(m) }), s('text', { x: x2, y, 'font-weight': on ? 650 : null, style: on ? 'fill:var(--s1)' : null, text: String(cells(m)) })); });
+    box.append(g);
+  });
+  const draw = () => { cv.redraw(); const n = N[k]; line.textContent = k ? `从 ${n / 2} 个加到 ${n} 个 token，分数从 ${cells(n / 2)} 个变成 ${cells(n)} 个，是原来的 ${(cells(n) / cells(n / 2)).toFixed(1)} 倍。颜色实的是新增的行。` : `4 个 token：第一行看 1 个，第四行看 4 个，共 ${cells(4)} 个分数。`; };
+  st.append(ctl(seg('token 数', N.map((n, i) => [i, `${n} 个`]), k, (v) => { k = v; draw(); })), cv, line); draw();
+};
+
+DEMOS['ch54-cost'] = (st) => {
+  const G = 2 ** 30; const CARD = 24; const TR = 32768; let e = 5; const line = say(); const name = (n) => `${n / 1024}K`;
+  const cv = canvas((box, W) => {
+    const n = 1024 * 2 ** e; const slim = W < 480; const H = 262; const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': `长度 ${name(n)} 时的计算、显存和训练范围` }); const hh = 26;
+    const bar = (y, a, b, c, dash) => { if (b - a > 0.5) g.append(s('rect', { x: a, y, width: b - a, height: hh, rx: 4, style: dash ? `fill:var(--bg);stroke:${c};stroke-dasharray:4 3` : `fill:${c}` })); };
+    const head = (y, t, v, hot) => g.append(s('text', { x: 0, y, class: 'b', 'font-weight': 600, text: t }), s('text', { x: W, y, 'text-anchor': 'end', 'font-weight': 600, style: hot ? 'fill:var(--s2)' : null, text: v }));
+    const pair = ch54m.pair(n); const share = pair / (pair + ch54m.lin); head(14, slim ? '计算' : '计算：读完这段文字的全部乘法', `两两打分占 ${pct(share)}`, false); bar(24, 0, W * share, 'var(--s1)'); bar(24, W * share + 1, W, 'var(--tint)');
+    const w = ch54m.weights / G; const c = ch54m.kv * n / G; const max = 52; const X = (v) => v / max * W; const over = w + c > CARD; head(104, slim ? '显存' : '显存：模型权重 + 缓存', `缓存 ${c < 1 ? c.toFixed(2) : c.toFixed(1)} GB`, over);
+    bar(114, 0, X(w), 'var(--tint)'); g.append(s('text', { x: 8, y: 132, text: slim ? '权重' : '权重 15.3 GB' })); bar(114, X(w) + 1, X(Math.min(CARD, w + c)), 'var(--s1)'); bar(114, X(CARD) + 1, X(w + c), 'var(--s2)');
+    g.append(s('line', { x1: X(CARD), x2: X(CARD), y1: 108, y2: 146, style: 'stroke:var(--ink)', 'stroke-width': 2 }), s('text', { x: X(CARD), y: 161, 'text-anchor': 'middle', text: '显卡 24 GB' }));
+    const P = (v) => (Math.log2(v) - 9) / 9 * W; const far = n > TR; head(196, slim ? '位置' : '位置：训练时见过多远', far ? '超出训练范围' : '在训练范围内', far); bar(206, 0, P(Math.min(n, TR)), 'var(--s1)'); bar(206, P(TR) + 1, P(n) - 1, 'var(--s2)', true);
+    g.append(s('line', { x1: P(TR), x2: P(TR), y1: 200, y2: 238, style: 'stroke:var(--ink)', 'stroke-width': 2 }), s('text', { x: P(TR), y: 254, 'text-anchor': 'middle', text: '练到 32K' }));
+    box.append(g);
+  });
+  const draw = () => { cv.redraw(); const n = 1024 * 2 ** e; const t = n * (ch54m.lin + ch54m.pair(n)) / 1e12; const need = (ch54m.weights + ch54m.kv * n) / G; line.textContent = `${name(n)}：读一遍约 ${t < 10 ? t.toFixed(1) : Math.round(t)} 万亿次乘法；显存一共要 ${need.toFixed(1)} GB，${need > CARD ? '这张卡放不下' : '放得下'}。`; };
+  st.append(ctl(slider('文字长度', { min: 0, max: 8, step: 1, value: e, fmt: (v) => name(1024 * 2 ** v) }, (v) => { e = v; draw(); })), cv, line, prov('按 Qwen3-8B 的 config.json 计算，每个数 2 字节，1K = 1,024，1 GB = 2³⁰ 字节，只算一段对话。乘法次数是估算：每一对位置都算，没有计入归一化等小项。第三行的长度按翻倍画，每格等宽代表长一倍。')); draw();
+};
+
+DEMOS['ch54-lost'] = (st) => {
+  const at = [1, 5, 10, 15, 20]; const acc = [75.8, 57.2, 53.8, 55.4, 63.2]; const none = 56.1; let k = 2; const line = say();
+  const cv = canvas((box, W) => {
+    const H = 268; const L = W < 480 ? 4 : 30; const cw = (W - 2 * L) / 20; const X = (i) => L + (i - 0.5) * cw; const Y = (v) => 84 + (80 - v) / 30 * 150; const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': '答案放在 20 篇资料的不同位置时的答对率' });
+    g.append(s('text', { x: 0, y: 14, text: '窗口里的 20 篇资料，蓝色那篇有答案' })); for (let i = 1; i <= 20; i += 1) g.append(s('rect', { x: X(i) - cw / 2 + 1.5, y: 24, width: cw - 3, height: 24, rx: 4, style: `fill:${i === at[k] ? 'var(--s1)' : 'var(--tint)'}` }));
+    g.append(s('line', { x1: 0, x2: W, y1: Y(none), y2: Y(none), style: 'stroke:var(--s2);stroke-dasharray:5 4', 'stroke-width': 1.6 }), s('text', { x: W, y: Y(75), 'text-anchor': 'end', style: 'fill:var(--ink);paint-order:stroke;stroke:var(--bg);stroke-width:6px', text: `橙色虚线：不给资料，答对 ${none}%` }));
+    g.append(s('path', { d: at.map((a, i) => (i ? 'L' : 'M') + X(a) + ' ' + Y(acc[i])).join(''), fill: 'none', style: 'stroke:var(--s1)', 'stroke-width': 2, opacity: 0.5 }), s('line', { x1: X(at[k]), x2: X(at[k]), y1: 52, y2: Y(acc[k]) - 26, style: 'stroke:var(--s1);stroke-dasharray:3 3' }));
+    at.forEach((a, i) => g.append(s('circle', { cx: X(a), cy: Y(acc[i]), r: i === k ? 7 : 5, style: 'fill:var(--s1);stroke:var(--bg)', 'stroke-width': 2 }), s('text', { x: clamp(X(a), 24, W - 24), y: Y(acc[i]) - 12, 'text-anchor': 'middle', 'font-weight': i === k ? 650 : null, style: 'stroke:var(--bg);stroke-width:4px;paint-order:stroke', text: acc[i] + '%' }), s('text', { x: clamp(X(a), 24, W - 24), y: H - 4, 'text-anchor': 'middle', text: W < 480 ? String(a) : `第 ${a} 篇` })));
+    box.append(g);
+  });
+  const draw = () => { cv.redraw(); const d = acc[k] - none; line.textContent = `答案在第 ${at[k]} 篇：答对 ${acc[k]}%，比不给资料${d > 0 ? '高' : '低'} ${Math.abs(d).toFixed(1)} 个点。`; };
+  st.append(ctl(seg('含答案的资料放在', at.map((a, i) => [i, `第 ${a} 篇`]), k, (v) => { k = v; draw(); })), cv, line, prov('GPT-3.5-Turbo，20 篇资料约 4K 个 token。论文测了五个位置，中间的连线只为方便看。纵向从 50% 画到 80%。')); draw();
+};
+
+/* the same manual as in the walk: 100 cells of 1,000 tokens, 36 of them fit, the clause is in cell 80 */
+DEMOS['ch54-fit'] = (st) => {
+  const FIT = 36; const KEY = 80; let how = 'head'; const line = say(); const pick = new Set([3, 17, 42, 79, 80, 81]);
+  const SAY = { head: '截断，留开头：第 37 格以后全部丢掉。保修条款不在窗口里，模型不可能照着原文回答。', tail: '截断，留结尾：保修条款进了窗口。聊天程序常这样做，代价是最早说过的话会先丢掉。', sum: '摘要：每 10 格先压成 1 格，整本只占 10 格。条款有没有留下，要看写摘要时有没有把它写进去。', find: '分块挑选：先找出和问题有关的 6 格，只把这 6 格放进窗口。条款被挑中，窗口还空着一大半。' };
+  const cv = canvas((box, W) => {
+    const cw = W / 20; const ch = Math.min(cw, 32); const top = 26; const y2 = top + 5 * ch + 40; const H = y2 + 2 * ch + 4; const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': SAY[how] }); const inn = (i) => (how === 'head' ? i < FIT : how === 'tail' ? i >= 100 - FIT : how === 'find' ? pick.has(i) : true);
+    const cell = (x, y, st2, key) => g.append(s('rect', { x: x + 1.5, y: y + 1.5, width: cw - 3, height: ch - 3, rx: 4, style: st2 + (key ? ';stroke:var(--ink);stroke-width:2' : '') })); const blue = 'fill:color-mix(in oklab, var(--s1) 42%, var(--bg))'; const pale = 'fill:color-mix(in oklab, var(--s1) 16%, var(--bg))';
+    g.append(s('text', { x: 0, y: 14, 'font-weight': 600, text: '整本手册，粗框是保修条款' })); for (let i = 0; i < 100; i += 1) cell((i % 20) * cw, top + Math.floor(i / 20) * ch, inn(i) ? (how === 'sum' ? pale : blue) : 'fill:var(--tint)', i === KEY);
+    g.append(s('text', { x: 0, y: y2 - 11, 'font-weight': 600, text: '放进窗口的内容' })); const list = how === 'sum' ? Array.from({ length: 10 }, (_, i) => -1 - i) : Array.from({ length: 100 }, (_, i) => i).filter(inn);
+    for (let i = 0; i < FIT; i += 1) { const v = list[i]; cell((i % 20) * cw, y2 + Math.floor(i / 20) * ch, v === undefined ? 'fill:none;stroke:var(--line);stroke-dasharray:3 3' : v < 0 ? 'fill:color-mix(in oklab, var(--s2) 42%, var(--bg))' : blue, v === KEY); }
+    box.append(g);
+  });
+  const draw = () => { cv.redraw(); line.textContent = SAY[how]; };
+  st.append(ctl(seg('办法', [['head', '留开头'], ['tail', '留结尾'], ['sum', '写摘要'], ['find', '挑几块']], how, (v) => { how = v; draw(); })), cv, line, prov('示意图。手册和挑中的块是编的，一格 1,000 个 token，窗口里给手册的位置按 36 格算。')); draw();
+};
+
+}
+{ /* ch55.js */
+/* eight tokens, four experts, two per token; the scores are made up, the counts and the bias are computed */
+DEMOS['ch55-balance'] = (st) => {
+  const T = ['小猫', '把', '杯子', '推下', '桌子', '它', '碎', '了']; const S = [[0.93, 0.56, 0.72, 0.55], [0.71, 0.84, 0.35, 0.42], [0.9, 0.6, 0.5, 0.3], [0.77, 0.87, 0.57, 0.64], [0.9, 0.89, 0.46, 0.35], [0.82, 0.78, 0.71, 0.39], [0.94, 0.71, 0.65, 0.59], [0.9, 0.71, 0.65, 0.42]];
+  let b = [0, 0, 0, 0]; let n = 0; let k = 2; const line = say(); const goal = T.length * 2 / 4; const val = (i, j) => S[i][j] + b[j];
+  const top = (i) => [0, 1, 2, 3].sort((p, q) => Math.round(1e4 * (val(i, q) - val(i, p))) || p - q).slice(0, 2); const load = () => [0, 1, 2, 3].map((j) => T.filter((_, i) => top(i).includes(j)).length); const sg = (x) => (x > 1e-9 ? '+' : x < -1e-9 ? '−' : '') + Math.abs(x).toFixed(2);
+  const cv = canvas((box, W) => {
+    const H = 372; const lab = W < 480 ? 58 : 96; const cw = (W - lab) / 4; const X = (j) => lab + cw * (j + 0.5); const L = load(); const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, style: 'font-size:14px', role: 'img', 'aria-label': `四个专家各接到 ${L.join('、')} 个 token` });
+    const t = (x, y, text, bold, c) => g.append(s('text', { x, y, 'text-anchor': x ? 'middle' : null, 'font-weight': bold ? 600 : null, style: c ? `fill:${c}` : null, text }));
+    [0, 1, 2, 3].forEach((j) => t(X(j), 14, `专家 ${j + 1}`, true)); t(0, 38, '偏置'); [0, 1, 2, 3].forEach((j) => t(X(j), 38, sg(b[j]), n > 0, 'var(--s1)'));
+    T.forEach((w, i) => { const y = 64 + i * 31; const p = top(i); t(0, y + 5, w, i === k); if (i === k) g.append(s('rect', { x: lab - 2, y: y - 15, width: W - lab, height: 30, rx: 9, fill: 'none', style: 'stroke:var(--s1)', 'stroke-width': 2 }));
+      [0, 1, 2, 3].forEach((j) => { g.append(s('rect', { x: X(j) - cw / 2 + 3, y: y - 12, width: cw - 8, height: 24, rx: 6, style: `fill:${p.includes(j) ? 'color-mix(in oklab, var(--s2) 32%, var(--bg))' : 'var(--tint)'}` })); t(X(j), y + 5, val(i, j).toFixed(2), p.includes(j)); });
+      g.append(s('rect', { x: 0, y: y - 15, width: W, height: 31, fill: 'transparent', style: 'cursor:pointer', on: { click: () => { k = i; draw(); } } })); });
+    const y = 320; g.append(s('line', { x1: 0, x2: W, y1: 302, y2: 302, style: 'stroke:var(--line)' })); t(0, y + 8, W < 480 ? '接到' : '接到几个', true); [0, 1, 2, 3].forEach((j) => { t(X(j), y + 8, String(L[j]), true, L[j] > goal + 1 ? 'var(--s2)' : null); g.append(s('rect', { x: X(j) - cw / 2 + 3, y: y + 20, width: cw - 8, height: 12, rx: 4, style: 'fill:var(--tint)' }), s('rect', { x: X(j) - cw / 2 + 3, y: y + 20, width: (cw - 8) * L[j] / 8, height: 12, rx: 4, style: `fill:${L[j] > goal + 1 ? 'var(--s2)' : 'var(--s1)'}` })); });
+    box.append(g);
+  });
+  const draw = () => { cv.redraw(); const p = top(k); const L = load(); const even = L.every((x) => x === goal);
+    line.textContent = `“${T[k]}”的分数最高的两个是专家 ${p[0] + 1} 和专家 ${p[1] + 1}。` + (n === 0 ? `八个 token 共 16 个名额，四个专家接到 ${L.join('、')} 个。` : even ? `调了 ${n} 次，四个专家各接到 4 个，偏置不再变动。` : `调了 ${n} 次，四个专家接到 ${L.join('、')} 个。`); };
+  const go = () => { const L = load(); if (L.every((x) => x === goal)) return; b = b.map((x, j) => x + 0.05 * Math.sign(goal - L[j])); n += 1; draw(); };
+  st.append(ctl(button('调一次偏置', go), button('重来', () => { b = [0, 0, 0, 0]; n = 0; draw(); })), cv, line, prov('分数是编的，每次偏置加减 0.05，个数由程序数出。为了看清，这里只用了 4 个专家、8 个 token；真实训练按一整批 token 来数。')); draw();
+};
+/* DeepSeek-V3's shape from its config.json; only the number of experts and the number picked can move */
+DEMOS['ch55-count'] = (st) => {
+  const d = 7168; const LAY = 61; const DENSE = 3; const V = 129280; const one = 3 * d * 2048; const attn = d * 1536 + 1536 * 128 * 192 + d * 576 + 512 * 128 * 256 + 128 * 128 * d;
+  const rest = 2 * V * d + LAY * attn + DENSE * 3 * d * 18432; let N = 256; let K = 8;
+  const total = () => rest + (LAY - DENSE) * ((N + 1) * one + N * d); const used = () => rest - V * d + (LAY - DENSE) * ((K + 1) * one + N * d); const nums = numbers(); const line = say(); const yi = (x) => Math.round(x / 1e8).toLocaleString('en-US') + ' 亿';
+  const cv = canvas((box, W) => {
+    const H = 130; const mx = 1.36e12; const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, style: 'font-size:14px', role: 'img', 'aria-label': `总参数 ${yi(total())}，每个 token 用到 ${yi(used())}` });
+    [['总参数，都要放进显存', total(), 'var(--s1)'], ['一个 token 用到的参数，决定计算量', used(), 'var(--s2)']].forEach(([t, v, c], i) => { const y = 16 + i * 64; g.append(s('text', { x: 0, y, text: t }), s('text', { x: W, y, 'text-anchor': 'end', 'font-weight': 600, text: yi(v) }), s('rect', { x: 0, y: y + 10, width: W, height: 22, rx: 6, style: 'fill:var(--tint)' }), s('rect', { x: 0, y: y + 10, width: Math.max(3, W * v / mx), height: 22, rx: 6, style: `fill:${c}` })); });
+    box.append(g);
+  });
+  const draw = () => { cv.redraw(); const gb = total() / 1e9; nums.show([[pct(used() / total(), 1), '一个 token 用到的比例'], [Math.round(gb).toLocaleString('en-US') + ' GB', '每个参数 1 字节时要的显存'], [Math.ceil(gb / 80) + ' 张', '80 GB 的卡，只放参数']]); line.textContent = N === 256 && K === 8 ? '现在是 DeepSeek-V3 的真实设置：每层 256 个专家，选 8 个。' : `每层 ${N} 个专家，选 ${K} 个。其余部分和 DeepSeek-V3 相同。`; };
+  st.append(ctl(slider('每层有几个专家', { min: 16, max: 512, step: 16, value: N }, (v) => { N = v; draw(); }), slider('每个 token 选几个', { min: 1, max: 16, step: 1, value: K }, (v) => { K = v; draw(); })), cv, nums, line, prov('按 DeepSeek-V3 公开的 config.json 逐项相乘。每层另有 1 个所有 token 都经过的专家，已算在两根条里。输入端的嵌入表只取一行，不计入用到的参数。')); draw();
+};
+
+}
+{ /* ch56.js */
+/* The curve −ln p with one point to drag */
+DEMOS['ch56-curve'] = (st) => {
+  let p = 0.5; const line = say(); const L = (v) => -Math.log(v);
+  const cv = canvas((box, W) => {
+    const xs = []; for (let v = 0.01; v < 1.0001; v += 0.01) xs.push([+v.toFixed(2), L(v)]);
+    const r = lines(box, W, { h: 270, x: [0, 1], y: [0, 5], xs: (v) => v, yt: [0, 1, 2, 3, 4, 5], yf: String, xt: [0, 0.25, 0.5, 0.75, 1], xf: (v) => pct(v), yh: (v) => v.toFixed(2), xl: '模型给“碎”的概率', alt: '损失随正确答案的概率升高而下降', series: [{ n: '损失', c: 'var(--s1)', p: xs }], marks: [{ x: p, y: L(p), c: 'var(--s2)' }] });
+    r.g.append(s('line', { x1: r.X(p), x2: r.X(p), y1: r.Y(L(p)) + 7, y2: r.Y(0), style: 'stroke:var(--s2)', 'stroke-dasharray': '3 4', 'pointer-events': 'none' }), s('line', { x1: r.X(0), x2: r.X(p) - 7, y1: r.Y(L(p)), y2: r.Y(L(p)), style: 'stroke:var(--s2)', 'stroke-dasharray': '3 4', 'pointer-events': 'none' }), s('text', { x: r.X(p) + (p > 0.75 ? 0 : 12), y: r.Y(L(p)) - 12, class: 'b', 'text-anchor': p > 0.75 ? 'end' : null, text: `损失 ${L(p).toFixed(2)}` }));
+  });
+  const draw = () => { cv.redraw(); line.textContent = `概率 ${pct(p)}，损失 −ln ${p.toFixed(2)} = ${L(p).toFixed(2)}。如果概率减半，变成 ${pct(p / 2, 1)}，损失就是 ${L(p / 2).toFixed(2)}，多了 0.69。`; };
+  st.append(ctl(slider('“碎”的概率', { min: 0.01, max: 0.99, step: 0.01, value: p, fmt: (v) => pct(v) }, (v) => { p = v; draw(); })), cv, line); draw();
+};
+/* Guess a share for each answer and compare with the data; the loss is lowest when they match */
+DEMOS['ch56-fit'] = (st) => {
+  const P = [0.5, 0.3, 0.2]; const NAME = ['碎了', '掉了', '滚了']; let a = 0.8; let b = 0.5; const line = say(); const q = () => [a, (1 - a) * b, (1 - a) * (1 - b)]; const ce = (z) => P.reduce((t, p, i) => t - p * Math.log(z[i]), 0);
+  const cv = canvas((box, W) => {
+    const H = 214; const x0 = 52; const full = W - x0 - 52; const z = q(); const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': '数据里的比例和模型给的概率' });
+    NAME.forEach((n, i) => { const y = 6 + i * 50; g.append(s('text', { x: 0, y: y + 23, class: 'b', text: n })); [[P[i], 'color-mix(in oklab, var(--ink2) 45%, var(--bg))'], [z[i], 'var(--s1)']].forEach(([v, c], j) => g.append(s('rect', { x: x0, y: y + j * 19, width: Math.max(2, v * full), height: 16, rx: 3, style: `fill:${c}` }), s('text', { x: x0 + Math.max(2, v * full) + 7, y: y + j * 19 + 13, class: j ? 'b' : null, text: v.toFixed(2) }))); });
+    const lo = ce(P); const X = (v) => clamp((v - 1) / 1, 0, 1) * (W - 20) + 10; g.append(s('line', { x1: 10, x2: W - 10, y1: 186, y2: 186, style: 'stroke:var(--line)', 'stroke-width': 4, 'stroke-linecap': 'round' }), s('line', { x1: X(lo), x2: X(lo), y1: 177, y2: 195, style: 'stroke:var(--ink2)', 'stroke-width': 2 }), s('circle', { cx: X(ce(z)), cy: 186, r: 8, style: 'fill:var(--s2);stroke:var(--bg)', 'stroke-width': 2 }), s('text', { x: X(lo), y: 211, text: `最低 ${lo.toFixed(3)}` }), s('text', { x: clamp(X(ce(z)), 60, W - 60), y: 170, 'text-anchor': 'middle', class: 'b', text: `交叉熵${ce(z) > 2 ? '超过 2' : ' ' + ce(z).toFixed(3)}` }));
+    box.append(g);
+  });
+  const draw = () => { cv.redraw(); const z = q(); const like = P.reduce((t, p, i) => t + 10 * p * Math.log(z[i]), 0); const c = ce(z); line.textContent = `10 条数据的 log 概率总和是 −${Math.abs(like).toFixed(2)}，除以 −10 就是交叉熵 ${c.toFixed(3)}。` + (c - ce(P) < 0.0005 ? '这时模型的概率和数据的比例一样，交叉熵最低。' : ''); };
+  const s1 = slider('“碎了”的概率', { min: 0.05, max: 0.95, step: 0.05, value: a, fmt: (v) => v.toFixed(2) }, (v) => { a = v; draw(); }); const s2 = slider('剩下的分给“掉了”几成', { min: 0.1, max: 0.9, step: 0.1, value: b, fmt: (v) => pct(v) }, (v) => { b = v; draw(); });
+  st.append(ctl(s1, s2, button('设成数据的比例', () => { a = 0.5; b = 0.6; s1.set(a); s2.set(b); draw(); })), legend([['数据里的比例', 'color-mix(in oklab, var(--ink2) 45%, var(--bg))', true], ['模型给的概率', 'var(--s1)', true]]), cv, line); draw();
+};
+/* Four scores, softmax, and the push on each score */
+DEMOS['ch56-push'] = (st) => {
+  const NAME = ['碎', '掉', '滚', '叫']; const Z0 = [1.1, 0.5, 0, -1.05]; let z = Z0.slice(); const line = say(); const soft = () => { const e = z.map(Math.exp); const t = e.reduce((a, b) => a + b, 0); return e.map((v) => v / t); }; const f = (x, d) => (x < -0.005 ? '−' : x > 0.005 ? '+' : '') + Math.abs(x).toFixed(d);
+  const cv = canvas((box, W) => {
+    const p = soft(); const H = 212; const x1 = 40; const c2 = W < 480 ? W * 0.55 : W * 0.52; const barw = c2 - x1 - 62; const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': '四个词的概率和每个分数的梯度' }); const mid = c2 + (W - c2) * 0.5; const half = (W - c2) * 0.5 - 50;
+    g.append(s('text', { x: x1, y: 14, text: '概率' }), s('text', { x: mid, y: 14, 'text-anchor': 'middle', text: W < 480 ? '分数往哪边改' : '分数往哪边改（左减，右加）' }), s('line', { x1: mid, x2: mid, y1: 24, y2: H - 4, style: 'stroke:var(--line)' }));
+    NAME.forEach((n, i) => { const y = 48 + i * 44; const d = (i ? 0 : 1) - p[i]; const w = Math.max(1.5, Math.abs(d) * half); const c = i ? 'color-mix(in oklab, var(--ink2) 45%, var(--bg))' : 'var(--s1)';
+      g.append(s('text', { x: 0, y: y + 5, class: 'b', style: i ? null : 'fill:var(--s1)', text: n }), s('rect', { x: x1, y: y - 11, width: Math.max(2, p[i] * barw), height: 22, rx: 4, style: `fill:${c}` }), s('text', { x: x1 + Math.max(2, p[i] * barw) + 7, y: y + 5, class: 'b', text: p[i].toFixed(2) }));
+      g.append(s('rect', { x: d > 0 ? mid : mid - w, y: y - 8, width: w, height: 16, rx: 3, style: 'fill:var(--s2)' }), s('text', { x: d > 0 ? mid + w + 6 : mid - w - 6, y: y + 5, 'text-anchor': d > 0 ? null : 'end', class: 'b', text: f(d, 2) })); });
+    box.append(g);
+  });
+  const draw = () => { cv.redraw(); const p = soft(); line.textContent = `答案是“碎”，概率 ${p[0].toFixed(2)}，损失 ${(-Math.log(p[0])).toFixed(2)}。“碎”的分数该加 1 − ${p[0].toFixed(2)} = ${(1 - p[0]).toFixed(2)}，其余三个一共减 ${(1 - p[0]).toFixed(2)}。`; };
+  const sl = NAME.map((n, i) => slider(`“${n}”的分数`, { min: -3, max: 5, step: 0.1, value: z[i], fmt: (v) => (v < 0 ? '−' : '') + Math.abs(v).toFixed(1) }, (v) => { z[i] = v; draw(); }));
+  st.append(ctl(sl[0], sl[1]), cv, ctl(button('按橙条改一步', () => { const p = soft(); z = z.map((v, i) => clamp(v + (i ? 0 : 1) - p[i], -3, 5)); sl.forEach((b, i) => b.set(z[i])); draw(); }), button('回到开头', () => { z = Z0.slice(); sl.forEach((b, i) => b.set(z[i])); draw(); })), line, prov('分数是编的，概率、损失和改动都由分数算出来。“滚”和“叫”的分数从 0 和 −1.05 开始，按按钮时四个一起改。')); draw();
+};
+
+}
+{ /* ch57.js */
+/* one parameter against the loss: the same three-parameter network as the walk "backward", everything but w2 held still */
+DEMOS['ch57-slope'] = (st) => {
+  let w = 0.3; const L = (v) => Math.log(1 + Math.exp(-(2 * v - 0.6))); const G = (v) => -2 / (1 + Math.exp(2 * v - 0.6)); const f = (x, d) => (x < 0 ? '−' : '') + Math.abs(x).toFixed(d === undefined ? 2 : d); const line = say();
+  const cv = canvas((box, W) => {
+    const H = 262; const l = 34; const X = (v) => l + (v + 1) / 4 * (W - l - 8); const Y = (v) => 14 + (3 - v) / 3 * (H - 58);
+    const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, style: 'fill:var(--ink2);font-size:14px', role: 'img', 'aria-label': `参数等于 ${f(w)} 时，损失 ${f(L(w))}，坡度 ${f(G(w))}` });
+    [0, 1, 2, 3].forEach((v) => g.append(s('line', { x1: l, x2: W - 8, y1: Y(v), y2: Y(v), style: 'stroke:var(--hair)' }), s('text', { x: l - 8, y: Y(v) + 5, 'text-anchor': 'end', text: String(v) })));
+    [-1, 0, 1, 2, 3].forEach((v) => g.append(s('text', { x: clamp(X(v), 0, W - 14), y: Y(0) + 19, 'text-anchor': 'middle', text: f(v, 0) }))); g.append(s('text', { x: (l + W) / 2, y: H - 4, 'text-anchor': 'middle', text: '这个参数的值' }), s('text', { x: l + 4, y: Y(3) + 18, text: '损失' }));
+    let d = ''; for (let i = 0; i <= 80; i += 1) { const v = -1 + i / 20; d += (i ? 'L' : 'M') + X(v).toFixed(1) + ' ' + Y(L(v)).toFixed(1); } g.append(s('path', { d, fill: 'none', style: 'stroke:var(--s1)', 'stroke-width': 2.5 }));
+    const u = 0.42; g.append(s('line', { x1: X(w - u), x2: X(w + u), y1: Y(L(w) - u * G(w)), y2: Y(L(w) + u * G(w)), style: 'stroke:var(--s2)', 'stroke-width': 3, 'stroke-linecap': 'round' }), s('circle', { cx: X(w), cy: Y(L(w)), r: 7, style: 'fill:var(--s1);stroke:var(--bg)', 'stroke-width': 2 }));
+    g.append(s('text', { x: Math.min(X(w) + 14, W - 84), y: Y(L(w)) - 14, 'font-weight': 600, style: 'fill:var(--ink)', text: `坡度 ${f(G(w))}` })); box.append(g);
+  });
+  const draw = () => { cv.redraw(); line.textContent = `参数是 ${f(w)}，损失是 ${f(L(w), 3)}。把参数调大 0.01，损失大约降 ${f(-G(w) * 0.01, 3)}。`; };
+  st.append(ctl(slider('参数', { min: -0.5, max: 2, step: 0.1, value: w, fmt: (v) => f(v, 1) }, (v) => { w = v; draw(); })), cv, line, prov('蓝线是损失，橙线是蓝点处的坡度。三个参数的小模型，数字是编的，曲线由公式算出。')); draw();
+};
+/* L = (0.01 x^2 + y^2) / 2, forty exact steps from (-9, 2.4) */
+DEMOS['ch57-opt'] = (st) => {
+  const NAME = { sgd: 'SGD', mom: '加动量', adam: 'Adam' }; const LR = { sgd: 1.8, mom: 0.4, adam: 0.3 }; let k = 'sgd'; const line = say(); const N = 40; const loss = (p) => (0.01 * p[0] ** 2 + p[1] ** 2) / 2;
+  const run = () => {
+    const h = LR[k]; let p = [-9, 2.4]; const m = [0, 0]; const v = [0, 0]; const out = [p];
+    for (let t = 1; t <= N; t += 1) { const g = [0.01 * p[0], p[1]]; p = p.map((z, i) => { if (k === 'sgd') return z - h * g[i]; if (k === 'mom') { m[i] = 0.9 * m[i] + g[i]; return z - h * m[i]; } m[i] = 0.9 * m[i] + 0.1 * g[i]; v[i] = 0.999 * v[i] + 0.001 * g[i] ** 2; return z - h * (m[i] / (1 - 0.9 ** t)) / (Math.sqrt(v[i] / (1 - 0.999 ** t)) + 1e-8); }); out.push(p); }
+    return out;
+  };
+  const cv = canvas((box, W) => {
+    const u = W / 14.4; const H = Math.round(u * 6.4) + 24; const X = (v) => (v + 10) * u; const Y = (v) => (3.2 - v) * u; const P = run();
+    const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, style: 'fill:var(--ink2);font-size:14px;overflow:hidden', role: 'img', 'aria-label': `${NAME[k]} 走 ${N} 步的路线` });
+    const q = s('svg', { x: 0, y: 0, width: W, height: H - 24, overflow: 'hidden' }); g.append(q); [2.4, 1.7, 1.1, 0.6, 0.25].forEach((r, i) => q.append(s('ellipse', { cx: X(0), cy: Y(0), rx: r * 10 * u, ry: r * u, style: `fill:color-mix(in oklab, var(--ink2) ${4 + 4 * i}%, var(--bg));stroke:var(--line)` })));
+    const c = (z) => clamp(z, -400, 1600); q.append(s('path', { d: P.map((p, i) => (i ? 'L' : 'M') + c(X(p[0])).toFixed(1) + ' ' + c(Y(p[1])).toFixed(1)).join(''), fill: 'none', style: 'stroke:var(--s1)', 'stroke-width': 2, opacity: 0.6 }));
+    P.forEach((p, i) => { if (i) q.append(s('circle', { cx: c(X(p[0])), cy: c(Y(p[1])), r: 3, style: 'fill:var(--s1)' })); });
+    g.append(s('circle', { cx: X(-9), cy: Y(2.4), r: 7, style: 'fill:var(--s2);stroke:var(--bg)', 'stroke-width': 2 }), s('text', { x: X(-9) + 12, y: Y(2.4) - 6, style: 'fill:var(--ink)', text: '起点' }), s('text', { x: X(0), y: Y(0) + 6, 'text-anchor': 'middle', 'font-weight': 600, style: 'fill:var(--ink);font-size:18px', text: '×' }), s('text', { x: W / 2, y: H - 4, 'text-anchor': 'middle', text: W < 480 ? '横向是甲，坡缓；竖向是乙，坡陡' : '横向是参数甲，坡缓；竖向是参数乙，坡陡；× 是最低点' })); box.append(g);
+  });
+  const draw = () => { cv.redraw(); const e = loss(run()[N]); const a = loss([-9, 2.4]); line.textContent = `${NAME[k]}，学习率 ${LR[k]}：走 ${N} 步，损失从 ${a.toFixed(1)} ` + (e > a ? '一路变大，学习率太大了。' : `变成 ${e < 0.001 ? '不到 0.001' : e.toFixed(3)}。`); };
+  const sl = slider('学习率', { min: 0.1, max: 2.2, step: 0.1, value: LR[k], fmt: (v) => (+v).toFixed(1) }, (v) => { LR[k] = v; draw(); });
+  st.append(ctl(seg('更新办法', Object.entries(NAME), k, (v) => { k = v; sl.set(LR[k]); draw(); }), sl), cv, line, prov('只有两个参数的编造例子，路线由公式一步步算出。动量系数 0.9，Adam 的两个系数是 0.9 和 0.999。每次换办法，学习率回到该办法自己的设置。')); draw();
+};
+/* expected loss of a noisy bowl with three directions, exact recursion */
+DEMOS['ch57-lr'] = (st) => {
+  const N = 400; const top = 0.9; const F = { hi: () => top, lo: () => 0.06, sch: (t) => top * (t < 30 ? (t + 1) / 30 : 0.05 + 0.475 * (1 + Math.cos(Math.PI * (t - 30) / (N - 30)))) }; const NAME = { hi: '一直大', lo: '一直小', sch: '先升后降' }; let k = 'hi'; const line = say(); const C = [1, 0.12, 0.03];
+  const LS = {}; Object.keys(F).forEach((n) => { let e = [1, 15, 50]; LS[n] = []; for (let t = 0; t <= N; t += 1) { LS[n].push(C.reduce((a, c, i) => a + 0.5 * c * e[i], 0)); const h0 = F[n](t); e = e.map((v, i) => (1 - h0 * C[i]) ** 2 * v + h0 * h0 * 0.25); } });
+  const cv = canvas((box, W) => {
+    const H = 312; const l = 8; const X = (t) => l + t / N * (W - 2 * l); const A = (v) => 104 - v / top * 72; const B = (v) => 274 - v / 2.2 * 126;
+    const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, style: 'fill:var(--ink2);font-size:14px', role: 'img', 'aria-label': `学习率${NAME[k]}时的损失曲线` });
+    g.append(s('text', { x: l, y: 14, 'font-weight': 600, style: 'fill:var(--ink)', text: '学习率' }), s('text', { x: l, y: 142, 'font-weight': 600, style: 'fill:var(--ink)', text: '损失' }), s('line', { x1: l, x2: W - l, y1: 104, y2: 104, style: 'stroke:var(--line)' }), s('line', { x1: l, x2: W - l, y1: 274, y2: 274, style: 'stroke:var(--line)' }), s('text', { x: l, y: 294, text: '第 0 步' }), s('text', { x: W - l, y: 294, 'text-anchor': 'end', text: `第 ${N} 步` }));
+    const path = (fn, Y, on) => { let d = ''; for (let t = 0; t <= N; t += 2) d += (t ? 'L' : 'M') + X(t).toFixed(1) + ' ' + Y(fn(t)).toFixed(1); g.append(s('path', { d, fill: 'none', style: `stroke:var(${on ? '--s1' : '--mute'})`, 'stroke-width': on ? 3 : 1.4, opacity: on ? 1 : 0.6 })); };
+    [...Object.keys(F).filter((n) => n !== k), k].forEach((n) => { path(F[n], A, n === k); path((t) => LS[n][t], B, n === k); }); box.append(g);
+  });
+  const T = { hi: '开头降得最快，后来停在 0.2 左右不再降，因为每一步都迈过头。', lo: '一直在降，但是很慢，到第 400 步还没有降到底。', sch: '开头几步慢一点，中间和“一直大”差不多快，学习率降下来以后，损失继续往下走，最后最低。' };
+  const draw = () => { cv.redraw(); line.textContent = `${NAME[k]}：${T[k]}最后的损失是 ${LS[k][N].toFixed(2)}。`; };
+  st.append(ctl(seg('学习率', Object.entries(NAME), k, (v) => { k = v; draw(); })), cv, line, prov('蓝线是选中的一种，灰线是另外两种。这是一个带噪声的编造例子，损失由公式算出；真实训练的曲线形状相似，数值没有可比性。')); draw();
+};
+
+}
+{ /* ch58.js */
+/* how many five-character pieces two pages share; the pages are made up, the counts are computed here */
+DEMOS['ch58-dedup'] = (st) => {
+  const A = '手冲咖啡的水温一般在九十度左右。水太烫，咖啡会发苦；水太凉，味道会偏酸。先把滤纸折好，用热水冲一遍，再倒入磨好的咖啡粉。第一次只倒一点水，等三十秒，让粉里的气体跑出来，再慢慢倒完剩下的水。';
+  const B = { foot: ['加了一句页尾', A + '本文转自网络，侵删。'], edit: ['换掉几个词', A.replace('九十度左右', '九十二度').replace('折好', '放好')], own: ['另写的一篇', '想把咖啡冲好，先看水温，九十度上下比较合适。温度高了容易苦，温度低了容易酸。滤纸要提前用热水润湿，免得有纸味。闷蒸三十秒以后，绕着圈把水加完，整个过程大约两分半钟。'] };
+  let k = 'foot'; const K = 5; const pcs = (t) => new Set(Array.from({ length: t.length - K + 1 }, (_, i) => t.slice(i, i + K))); const box = h('div', {}); const nums = numbers(); const line = say();
+  const show = (name, t, other) => {
+    const on = new Array(t.length).fill(false); for (let i = 0; i + K <= t.length; i += 1) if (other.has(t.slice(i, i + K))) for (let j = i; j < i + K; j += 1) on[j] = true;
+    const p = h('p', { style: 'margin:2px 0 14px;font-size:15px;line-height:1.75' }); let i = 0;
+    while (i < t.length) { let j = i; while (j < t.length && on[j] === on[i]) j += 1; p.append(h('span', { style: on[i] ? 'background:color-mix(in oklab, var(--s1) 24%, var(--bg));border-radius:4px;padding:2px 0' : 'color:var(--ink2)', text: t.slice(i, j) })); i = j; }
+    return h('div', {}, h('b', { style: 'font-size:14px', text: name }), p);
+  };
+  const draw = () => {
+    const b = B[k][1]; const a1 = pcs(A); const b1 = pcs(b); const both = [...a1].filter((x) => b1.has(x)).length; const all = a1.size + b1.size - both; const J = both / all;
+    box.textContent = ''; box.append(show('网页甲', A, b1), show('网页乙', b, a1));
+    nums.show([[String(both), '两页都有的片段'], [String(all), '两页合起来的片段'], [pct(J), '重叠比例']]);
+    line.textContent = J >= 0.75 ? `${both} ÷ ${all} = ${pct(J)}，超过 75%，当作副本，只留一页。` : `${both} ÷ ${all} = ${pct(J)}，不到 75%，两页都留下。`;
+  };
+  st.append(ctl(seg('网页乙是', Object.keys(B).map((x) => [x, B[x][0]]), k, (v) => { k = v; draw(); })), box, nums, line, prov('两页文字是编的，片段数由页面当场数出。蓝底是两页共有的片段盖住的字。')); draw();
+};
+/* share of one source in a 5.93T-token mix, and how often its pool is read. Pool sizes and real shares: Olmo 3 (2512.13961), table of pretraining data */
+DEMOS['ch58-mix'] = (st) => {
+  const T = 5930; const S = { web: ['普通网页', 8140, 76.1, 90, 1], code: ['代码', 137, 6.9, 20, 0.1], math: ['数学网页', 34.1, 2.6, 6, 0.1] }; let k = 'code'; let v = S.code[2]; const line = say(); const hold = h('div', {});
+  const big = (x) => (x >= 1000 ? (x / 1000).toFixed(2) + ' 万亿' : Math.round(x * 10).toLocaleString('en-US') + ' 亿');
+  const cv = canvas((box, W) => {
+    const [name, pool] = S[k]; const need = T * v / 100; const r = need / pool; const H = 214; const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, style: 'fill:var(--ink);font-size:14px', role: 'img', 'aria-label': `${name}占 ${v}%，平均每份读 ${r.toFixed(1)} 遍` });
+    g.append(s('text', { x: 0, y: 15, class: 'b', text: `模型要读的 ${big(T)} token` }), s('rect', { x: 0, y: 26, width: W, height: 34, rx: 8, style: 'fill:var(--tint)' }), s('rect', { x: 0, y: 26, width: Math.max(4, W * v / 100), height: 34, rx: Math.min(8, W * v / 200), style: 'fill:var(--s1)' }));
+    const lx = W * v / 100 + 10; const inside = lx > W * 0.6; g.append(s('text', { x: inside ? 12 : lx, y: 48, class: 'b', style: inside ? 'fill:var(--onfill)' : null, text: `${name} ${v}%，${big(need)}` }));
+    g.append(s('text', { x: 0, y: 98, class: 'b', text: `手里只有 ${big(pool)}，每框是完整读一遍` }));
+    const n = Math.max(1, Math.ceil(r - 1e-9)); const cols = 11; const gap = 6; const bw = (W - gap * (cols - 1)) / cols;
+    for (let i = 0; i < Math.min(n, cols); i += 1) { const x = i * (bw + gap); const f = clamp(r - i, 0, 1); g.append(s('rect', { x, y: 112, width: bw, height: 48, rx: 6, style: 'fill:var(--tint)' })); if (f > 0) g.append(s('rect', { x, y: 112, width: Math.max(2, bw * f), height: 48, rx: Math.min(6, bw * f / 2), style: `fill:${i < 4 ? 'var(--s1)' : 'var(--s2)'}` })); g.append(s('text', { x: x + bw / 2, y: 178, 'text-anchor': 'middle', text: String(i + 1) })); }
+    const x4 = 4 * (bw + gap) - gap / 2; g.append(s('line', { x1: x4, x2: x4, y1: 110, y2: 186, style: 'stroke:var(--ink2)', 'stroke-dasharray': '3 3' }), s('text', { x: x4, y: 206, 'text-anchor': 'middle', text: '4 遍' })); box.append(g);
+  });
+  const draw = () => { const r = T * v / 100 / S[k][1]; line.textContent = `平均每份${S[k][0]}读 ${r < 1 ? r.toFixed(2) : r.toFixed(1)} 遍。` + (r < 1 ? '数据用不完，可以只挑好的读。' : r <= 4 ? '重复不多，和读新数据的效果接近。' : '超过 4 遍，再重复，收益变小。') + (Math.abs(v - S[k][2]) < 0.05 ? '（OLMo 3 实际用的比例）' : ''); cv.redraw(); };
+  const pick = () => { hold.textContent = ''; hold.append(ctl(slider(`${S[k][0]}的占比`, { min: S[k][4], max: S[k][3], step: S[k][4], value: v, fmt: (x) => (+x).toFixed(k === 'web' ? 0 : 1) + '%' }, (x) => { v = +x.toFixed(1); draw(); }))); };
+  st.append(ctl(seg('看哪一种', Object.keys(S).map((x) => [x, S[x][0]]), k, (x) => { k = x; v = S[k][2]; pick(); draw(); })), hold, cv, line, prov('存量与实际占比来自 OLMo 3 的报告。橙色是第 4 遍以后。')); pick(); draw();
+};
+
+}
+{ /* ch59.js */
+/* fixed compute: model size against tokens. Refitted Chinchilla formula (2404.10102) */
+DEMOS['ch59-split'] = (st) => {
+  const [E, A, a, B, b] = [1.8172, 482.01, 0.3478, 2085.43, 0.3658]; const CS = { s: [1e22, '小'], m: [5.88e23, '中'], l: [1e25, '大'] }; let k = 'm'; let x = 9.7; const line = say();
+  const big = (n) => (n >= 1e12 ? +(n / 1e12).toPrecision(2) + ' 万亿' : +(n / 1e8).toPrecision(2) + ' 亿'); const M = (n) => A / n ** a; const Q = (n) => B / (CS[k][0] / 6 / n) ** b; const best = () => (a * A / (b * B)) ** (1 / (a + b)) * (CS[k][0] / 6) ** (b / (a + b));
+  const cv = canvas((box, W) => {
+    const H = 356; const l = 40; const r = 10; const t = 34; const bot = 206; const X = (e) => l + (e - 9) / 3 * (W - l - r); const Y = (v) => t + (2.5 - v) / 0.65 * (bot - t); const n = 10 ** x;
+    const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, style: 'fill:var(--ink);font-size:14px', role: 'img', 'aria-label': `参数 ${big(n)} 时预测 loss ${(E + M(n) + Q(n)).toFixed(2)}` });
+    g.append(s('text', { x: 0, y: 14, class: 'b', text: '预测的 loss，越低越好' }));
+    [1.9, 2.1, 2.3, 2.5].forEach((v) => g.append(s('line', { x1: l, x2: W - r, y1: Y(v), y2: Y(v), style: 'stroke:var(--hair)' }), s('text', { x: l - 8, y: Y(v) + 5, 'text-anchor': 'end', text: v.toFixed(1) })));
+    [[9, '10 亿'], [10, '100 亿'], [11, '1000 亿'], [12, '1 万亿']].forEach(([e, u]) => g.append(s('text', { x: X(e), y: bot + 20, 'text-anchor': e === 9 ? 'start' : e === 12 ? 'end' : 'middle', text: u })));
+    let d = ''; for (let e = 9; e <= 12.001; e += 0.02) { const v = E + M(10 ** e) + Q(10 ** e); if (v <= 2.5) d += (d ? 'L' : 'M') + X(e).toFixed(1) + ' ' + Y(v).toFixed(1); } g.append(s('path', { d, fill: 'none', style: 'stroke:var(--ink2)', 'stroke-width': 2.2 }));
+    const m = best(); g.append(s('circle', { cx: X(Math.log10(m)), cy: Y(E + M(m) + Q(m)), r: 5, style: 'fill:var(--bg);stroke:var(--ink2)', 'stroke-width': 2 })); const v = E + M(n) + Q(n); g.append(s('circle', { cx: X(x), cy: Y(Math.min(v, 2.5)), r: 8, style: 'fill:var(--ink)' }), s('text', { x: clamp(X(x), l + 20, W - r - 20), y: Y(Math.min(v, 2.5)) - 14, 'text-anchor': 'middle', class: 'b', style: 'stroke:var(--bg);stroke-width:4px;paint-order:stroke', text: v.toFixed(2) }));
+    const bar = (y, name, z, c) => { const w0 = W < 480 ? 126 : 150; const u = (W - w0 - 56) / 0.5; g.append(s('text', { x: 0, y: y + 16, text: name }), s('rect', { x: w0, y, width: Math.max(3, Math.min(z, 0.5) * u), height: 22, rx: 6, style: `fill:${c}` }), s('text', { x: w0 + Math.min(z, 0.5) * u + 8, y: y + 16, class: 'b', text: z.toFixed(2) })); };
+    g.append(s('text', { x: 0, y: 262, class: 'b', text: `loss ${v.toFixed(2)} = 地板 ${E.toFixed(2)} + 下面两段` })); bar(278, '模型不够大', M(n), 'var(--s1)'); bar(312, '读得不够多', Q(n), 'var(--s2)'); box.append(g);
+  });
+  const draw = () => { const n = 10 ** x; const d = CS[k][0] / 6 / n; const u = n / best(); line.textContent = `${big(n)}参数，读 ${big(d)} token，每个参数配 ${d / n >= 10 ? Math.round(d / n).toLocaleString('en-US') : (d / n).toFixed(1)} 个。` + (u < 0.5 ? '模型偏小，再大一些更好。' : u > 2 ? '模型偏大，读得太少。' : '接近最低点（白圈），附近很平。'); cv.redraw(); };
+  st.append(ctl(seg('总算力', Object.keys(CS).map((q) => [q, '算力' + CS[q][1]]), k, (q) => { k = q; draw(); })), ctl(slider('模型参数量', { min: 9, max: 12, step: 0.02, value: x, fmt: (e) => big(10 ** e) }, (e) => { x = e; draw(); })), cv, line, prov('曲线由公式算出，系数来自对 Chinchilla 实验的重新拟合。小、中、大分别是 10²²、5.88×10²³、10²⁵ 次运算，中档等于 700 亿参数读 1.4 万亿 token。横轴每格乘 10。')); draw();
+};
+/* days on a cluster = 6 N D / (cards × peak × share really used); an H100 does 989.5e12 half-precision operations per second at most */
+DEMOS['ch59-bill'] = (st) => {
+  let n = Math.log10(7e10); let d = Math.log10(1.5e13); let c = 10; const P = 989.5e12; const U = 0.5; const nums = numbers(); const line = say();
+  const big = (v) => (v >= 1e12 ? +(v / 1e12).toPrecision(2) + ' 万亿' : +(v / 1e8).toPrecision(2) + ' 亿'); const sup = (v) => String(v).replace(/\d/g, (q) => '⁰¹²³⁴⁵⁶⁷⁸⁹'[q]); const sci = (v) => { let e = Math.floor(Math.log10(v)); let m = (v / 10 ** e).toFixed(1); if (m === '10.0') { m = '1.0'; e += 1; } return `${m}×10${sup(e)}`; };
+  const wan = (v) => (v >= 1e8 ? `${+(v / 1e8).toPrecision(3)} 亿` : v >= 1e4 ? `${+(v / 1e4).toPrecision(3)} 万` : `${Math.round(v)} `); const calc = () => { const work = 6 * 10 ** n * 10 ** d; const sp = 2 ** c * P * U; return { work, sp, days: work / sp / 86400 }; };
+  const cv = canvas((box, W) => {
+    const { days } = calc(); const cols = 30; const p = Math.min((W - 60) / cols, 20); const rows = 12; const ph = Math.min(p, 14); const H = rows * ph + 6; const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, style: 'fill:var(--ink);font-size:14px', role: 'img', 'aria-label': `要跑 ${Math.round(days)} 天` });
+    for (let i = 0; i < cols * rows; i += 1) g.append(s('rect', { x: 60 + (i % cols) * p, y: Math.floor(i / cols) * ph + 2, width: p - 2, height: ph - 2, rx: 2, style: i < Math.max(1, Math.round(days)) ? 'fill:var(--s1)' : 'fill:var(--tint)' }));
+    [1, 6, 12].forEach((m) => g.append(s('text', { x: 0, y: m * ph, text: `${m} 个月` }))); box.append(g);
+  });
+  const draw = () => { const { work, sp, days } = calc(); const hr = days * 24 * 2 ** c; nums.show([[sci(work), '一共要算多少次'], [sci(sp), '所有卡一秒算多少次'], [days < 10 ? days.toFixed(1) + ' 天' : Math.round(days).toLocaleString('en-US') + ' 天', '要跑多久']]); const usd = hr * 2; line.textContent = `每格是一天${days > 360 ? '，图上只画得下 360 天' : ''}。一共 ${wan(hr)}显卡小时，按每显卡小时 2 美元算，约 ${wan(usd)}美元。`; cv.redraw(); };
+  st.append(ctl(slider('模型参数量', { min: 9, max: 12, step: 0.005, value: n, fmt: (v) => big(10 ** v) }, (v) => { n = v; draw(); }), slider('读多少 token', { min: 11, max: 13.6, step: 0.005, value: d, fmt: (v) => big(10 ** v) }, (v) => { d = v; draw(); }), slider('H100 张数', { min: 6, max: 15, step: 1, value: c, fmt: (v) => (2 ** v).toLocaleString('en-US') }, (v) => { c = v; draw(); })), nums, cv, line, prov('H100 每秒最多约 990 万亿次半精度运算，这里假设平均用上一半。每显卡小时 2 美元是常见的估算单价。')); draw();
+};
+
+}
+{ /* ch6.js */
+/* ch6: three ways to judge an answer by rule; and eight answers whose marks the reader sets. */
+DEMOS['ch6-judge'] = (st) => {
+  const K = {
+    num: { q: '27 × 4 等于几？', by: '程序：取出最后的数，和标准答案 108 比较', a: [['20×4=80，7×4=28，80+28=108。\n答案：108', [['取出的数是 108', 1]]], ['20×4=80，7×4=24，80+24=104。\n答案：104', [['取出的数是 104', 0]]]] },
+    code: { q: '写一个函数 last，返回列表的最后一个数；列表为空时返回 None。', by: '程序：运行两条测试，全部通过才得 1 分', a: [['return xs[-1] if xs else None', [['last([3, 5]) 应得 5', 1], ['last([]) 应得 None', 1]]], ['return xs[-1]', [['last([3, 5]) 应得 5', 1], ['last([]) 应得 None，实际报错', 0]]]] },
+    mail: { q: '帮我写一封请假邮件。', by: '另一个模型：按细则逐条检查，得分是满足的比例', a: [['王老师您好：我发烧了，明天（周三）想请假一天。周报已发给小李，由小李代交。谢谢您。', [['写清哪一天', 1], ['说明原因', 1], ['交代手上的工作', 1], ['语气礼貌', 1]]], ['我明天不来了。', [['写清哪一天', 1], ['说明原因', 0], ['交代手上的工作', 0], ['语气礼貌', 0]]]] },
+  };
+  let k = 'num'; let i = 0; const box = h('div', { style: 'display:grid;gap:10px;margin:14px 0 4px' });
+  const card = (t, ...kids) => h('div', { style: 'background:var(--tint);border-radius:12px;padding:11px 14px' }, h('div', { style: 'font-size:14px;color:var(--ink2);margin-bottom:3px', text: t }), ...kids);
+  const draw = () => {
+    const d = K[k]; const [txt, list] = d.a[i]; const ok = list.filter((x) => x[1]).length; const sc = k === 'mail' ? ok / list.length : ok === list.length ? 1 : 0; const col = sc === 1 ? 'var(--s1)' : 'var(--s2)';
+    box.textContent = ''; box.append(card('题目', h('div', { text: d.q })), card(`模型的回答${i ? '乙' : '甲'}`, h('div', { style: `white-space:pre-line;min-height:3.2em;${k === 'code' ? 'font-family:var(--mono,monospace)' : ''}`, text: txt })),
+      card(d.by, ...list.map(([t, v]) => h('div', { style: 'display:flex;gap:.6em' }, h('b', { style: `color:${v ? 'var(--s1)' : 'var(--s2)'}`, text: v ? '✓' : '✗' }), h('span', { text: t })))),
+      h('div', { style: `border:2px solid ${col};border-radius:12px;padding:8px 14px;display:flex;justify-content:space-between;align-items:center` }, h('span', { text: '交给训练的得分' }), h('b', { style: `font-size:22px;color:${col}`, text: String(sc) })));
+  };
+  st.append(ctl(seg('怎样判分', [['num', '对答案'], ['code', '跑测试'], ['mail', '按细则']], k, (v) => { k = v; draw(); }), seg('看哪份回答', [[0, '回答甲'], [1, '回答乙']], i, (v) => { i = v; draw(); })), box, prov('题目和回答是编的。')); draw();
+};
+
+DEMOS['ch6-group'] = (st) => {
+  let r = [1, 0, 0, 1, 0, 0, 1, 0]; const nums = numbers(); const out = say(); const G = r.length; const sg = (x) => (x > 0 ? '+' : x < 0 ? '−' : '') + Math.abs(x).toFixed(2);
+  const row = h('div', { style: 'display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:6px;margin-top:14px' }); const btn = r.map((_, i) => { const b = h('button', { type: 'button', style: 'height:44px;border-radius:9px;border:0;font:inherit;font-weight:600;color:var(--ink);cursor:pointer;padding:0', on: { click: () => { r[i] = 1 - r[i]; draw(); } } }); row.append(b); return b; });
+  const cv = canvas((box, W) => {
+    const H = 214; const mid = 138; const k = 40; const { A } = calc(); const cw = (W + 6) / 8; const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, style: 'fill:var(--ink);font-size:14px', role: 'img', 'aria-label': '每份回答的优势' });
+    A.forEach((a, i) => { const x = i * cw; const w = cw - 6; const hh = Math.abs(a) * k; if (hh) g.append(s('rect', { x, width: w, y: a > 0 ? mid - hh : mid, height: hh, rx: 4, style: `fill:${a > 0 ? 'var(--s1)' : 'var(--s2)'}` })); g.append(s('text', { x: x + w / 2, y: a > 0 ? mid - hh - 7 : mid + hh + 18, 'text-anchor': 'middle', 'font-weight': 600, style: `font-size:${W < 480 ? 13 : 14}px`, text: sg(a) })); });
+    g.append(s('line', { x1: 0, x2: W, y1: mid, y2: mid, style: 'stroke:var(--ink2)', 'stroke-width': 1.5 })); box.append(g);
+  });
+  function calc() { const m = r.reduce((a, b) => a + b) / G; const sd = Math.sqrt(m * (1 - m)); return { m, sd, A: r.map((x) => (sd ? (x - m) / sd : 0)) }; }
+  function draw() {
+    const { m, sd } = calc(); const n = r.reduce((a, b) => a + b); btn.forEach((b, i) => { b.textContent = r[i] ? '对' : '错'; b.setAttribute('aria-label', `第 ${i + 1} 份，现在是${r[i] ? '对' : '错'}，点一下改变`); b.style.background = `color-mix(in oklab, ${r[i] ? 'var(--s1)' : 'var(--s2)'} 24%, var(--bg))`; });
+    nums.show([[`${n} / 8`, '做对的份数'], [m.toFixed(3), '平均分'], [sd.toFixed(3), '标准差']]);
+    out.textContent = n === 0 || n === G ? `八份全${n ? '对' : '错'}，每一份都等于平均分，优势都是 0。这道题不会改变模型。` : `做对的优势是 (1 − ${m.toFixed(3)}) ÷ ${sd.toFixed(3)} = ${sg((1 - m) / sd)}，做错的是 (0 − ${m.toFixed(3)}) ÷ ${sd.toFixed(3)} = ${sg(-m / sd)}。`; cv.redraw();
+  }
+  const set = (n) => { r = r.map((_, i) => (i < n ? 1 : 0)); draw(); };
+  st.append(row, cv, out, nums, ctl(button('只对 1 份', () => set(1)), button('对 4 份', () => set(4)), button('对 7 份', () => set(7)), button('全对', () => set(8)))); draw();
+};
+
+}
+{ /* ch60.js */
+/* one four-layer model, four cards, four ways to cut */
+DEMOS['ch60-cuts'] = (st) => {
+  const M = { dp: ['每张卡存整个模型，各读一份不同的数据。', '每一步结束时，四张卡交换梯度。', '100%'], fs: ['每张卡只保管四分之一的参数，各读一份不同的数据。浅蓝格是算到这一层时临时借来的，用完就丢。', '每算一层，都要向别的卡借参数。', '25%'], tp: ['每一层的矩阵竖着切成四条，每张卡一条。四张卡读同一份数据，合起来才算完一层。', '每一层都要把四段结果拼起来。', '25%'], pp: ['每张卡负责一层。数据先进第 1 张卡，算完把结果交给第 2 张，一直传到第 4 张。', '相邻两张卡之间，只传一层算完的结果。', '25%'] };
+  let k = 'dp'; const line = say(); const nums = numbers();
+  const cv = canvas((box, W) => {
+    const slim = W < 480; const H = slim ? 214 : 250; const gap = slim ? 10 : 26; const cw = (W - gap * 3) / 4; const top = 30; const ch = slim ? 26 : 32; const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, style: 'font-size:14px', role: 'img', 'aria-label': M[k][0] });
+    for (let c = 0; c < 4; c += 1) {
+      const x = c * (cw + gap); g.append(s('text', { x: x + cw / 2, y: 14, 'text-anchor': 'middle', 'font-weight': 600, text: slim ? `卡 ${c + 1}` : `第 ${c + 1} 张卡` }));
+      for (let r = 0; r < 4; r += 1) for (let q = 0; q < 4; q += 1) {
+        const own = k === 'dp' || (k === 'pp' ? r === c : q === c); const lent = k === 'fs' && !own && r === 1;
+        g.append(s('rect', { x: x + q * cw / 4 + 1, y: top + r * ch + 2, width: cw / 4 - 2, height: ch - 4, rx: 4, style: own ? 'fill:var(--s1)' : lent ? 'fill:color-mix(in oklab, var(--s1) 26%, var(--bg))' : 'fill:var(--tint)' }));
+      }
+      if (k === 'pp' && c < 3) { const ax = x + cw + 1; const y = top + (c + 1) * ch; g.append(s('path', { d: `M${ax} ${y - 8}L${ax + gap - 3} ${y + 8}m-6 -1l6 1l-1 -6`, fill: 'none', style: 'stroke:var(--s2)', 'stroke-width': 2 })); }
+      const y = top + 4 * ch + 12; const hot = k === 'dp' || k === 'fs' ? String(c + 1) : k === 'pp' && c > 0 ? null : '1';
+      g.append(s('rect', { x: x + 1, y, width: cw - 2, height: 30, rx: 7, style: hot ? 'fill:color-mix(in oklab, var(--s2) 30%, var(--bg))' : 'fill:none;stroke:var(--line);stroke-dasharray:3 4' }), s('text', { x: x + cw / 2, y: y + 20, 'text-anchor': 'middle', text: hot ? (slim ? `数据 ${hot}` : `第 ${hot} 份数据`) : slim ? '先等着' : '等上一张卡' }));
+    }
+    g.append(s('text', { x: 0, y: H - 6, style: 'fill:var(--ink2)', text: slim ? '四行是四层，实心蓝格由这张卡保管' : '四行是模型的四层，四列是每层矩阵的四条；实心蓝格由这张卡保管' })); box.append(g);
+  });
+  const draw = () => { cv.redraw(); line.textContent = M[k][0]; nums.show([[M[k][2], '每张卡保管的参数'], [k === 'dp' || k === 'fs' ? '4 份' : '1 份', '四张卡同时读的数据']]); tr.textContent = '什么时候传：' + M[k][1]; };
+  const tr = say(); st.append(ctl(seg('换一种切法', [['dp', '数据并行'], ['fs', '全切片'], ['tp', '张量并行'], ['pp', '流水线']], k, (v) => { k = v; draw(); })), cv, line, tr, nums); draw();
+};
+/* memory of the model state on each card: 2 + 2 + 8 bytes per parameter */
+DEMOS['ch60-zero'] = (st) => {
+  const PART = [['参数', 2, 'var(--s1)'], ['梯度', 2, 'var(--s2)'], ['优化器状态', 8, 'var(--s3)']]; let B = 7; let e = 2; let lv = 0; const line = say(); const f = (x) => (x >= 100 ? x.toFixed(0) : x.toFixed(1)).replace(/\.0$/, '');
+  const size = () => PART.map(([, b], i) => B * b / (i >= 3 - lv ? 2 ** e : 1));
+  const cv = canvas((box, W) => {
+    const H = 116; const v = size(); const sum = v.reduce((a, b) => a + b, 0); const mx = Math.max(sum, 80) * 1.04; const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, style: 'font-size:14px', role: 'img', 'aria-label': `每张卡要放 ${f(sum)} GB` });
+    g.append(s('text', { x: 0, y: 14, 'font-weight': 600, text: `每张卡要放 ${f(sum)} GB` }), s('rect', { x: 0, y: 28, width: W, height: 40, rx: 8, style: 'fill:var(--tint)' })); let x = 0;
+    v.forEach((a, i) => { const w = a / mx * W; g.append(s('rect', { x, y: 28, width: Math.max(1, w - 1.5), height: 40, rx: 3, style: `fill:${PART[i][2]}` })); x += w; });
+    const L = 80 / mx * W; const end = L > W - 90; g.append(s('line', { x1: L, x2: L, y1: 20, y2: 84, style: 'stroke:var(--ink)', 'stroke-width': 2 }), s('text', { x: L, y: 102, 'text-anchor': end ? 'end' : 'middle', text: '一张卡 80 GB' })); box.append(g);
+  });
+  const draw = () => { cv.redraw(); const v = size(); const sum = v.reduce((a, b) => a + b, 0); line.textContent = `参数 ${f(v[0])} + 梯度 ${f(v[1])} + 优化器状态 ${f(v[2])} = ${f(sum)} GB，` + (sum <= 80 ? '放得下。' : `超出 ${f(sum - 80)} GB。`) + (e === 0 ? '只有一张卡，没有可以分的对象。' : ''); };
+  st.append(ctl(seg('模型大小', [[7, '70 亿'], [70, '700 亿'], [405, '4050 亿']], B, (v) => { B = v; draw(); }), slider('显卡数', { min: 0, max: 7, step: 1, value: e, fmt: (v) => 2 ** v + ' 张' }, (v) => { e = v; draw(); })), ctl(seg('切开哪几段', [[0, '都不切'], [1, '优化器'], [2, '＋梯度'], [3, '＋参数']], lv, (v) => { lv = v; draw(); })), legend(PART.map(([t, , c]) => [t, c, true])), cv, line, prov('每个参数：参数本身 2 字节，梯度 2 字节，优化器状态 8 字节，合计 12 字节。训练时的中间结果没有算进去，所以真实需要更多。')); draw();
+};
+/* pipeline of four cards; forward of piece j on card c runs at j+c, backward at (m+3)+j+(3-c) */
+DEMOS['ch60-pipe'] = (st) => {
+  let m = 1; const line = say();
+  const cv = canvas((box, W) => {
+    const H = 214; const lab = W < 480 ? 40 : 74; const n = 2 * (m + 3); const cw = (W - lab) / n; const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, style: 'font-size:14px', role: 'img', 'aria-label': `一批数据切成 ${m} 份时，四张卡的忙闲` });
+    for (let c = 0; c < 4; c += 1) {
+      const y = 6 + c * 45; g.append(s('text', { x: 0, y: y + 23, text: W < 480 ? `卡 ${c + 1}` : `第 ${c + 1} 张卡` })); for (let t = 0; t < n; t += 1) g.append(s('rect', { x: lab + t * cw + 1, y, width: cw - 2, height: 36, rx: 4, style: 'fill:var(--tint)' }));
+      for (let j = 0; j < m; j += 1) [[j + c, 'var(--s1)'], [m + 3 + j + 3 - c, 'var(--s2)']].forEach(([t, col]) => { g.append(s('rect', { x: lab + t * cw + 1, y, width: cw - 2, height: 36, rx: 4, style: `fill:color-mix(in oklab, ${col} 42%, var(--bg))` })); if (cw > 11) g.append(s('text', { x: lab + (t + 0.5) * cw, y: y + 23, 'text-anchor': 'middle', 'font-weight': 600, text: String(j + 1) })); });
+    }
+    g.append(s('text', { x: lab, y: H - 8, style: 'fill:var(--ink2)', text: '时间从左往右，灰格是闲着' })); box.append(g);
+  });
+  const draw = () => { cv.redraw(); line.textContent = `一共 ${2 * (m + 3)} 格时间，每张卡忙 ${2 * m} 格，闲着的占 ${pct(3 / (m + 3))}。`; };
+  st.append(ctl(seg('一批数据切成几份', [[1, '1 份'], [2, '2 份'], [4, '4 份'], [8, '8 份']], m, (v) => { m = v; draw(); })), legend([['往前算：从第 1 张卡到第 4 张', 'var(--s1)', true], ['往回算：从第 4 张卡到第 1 张', 'var(--s2)', true]]), cv, line, prov('示意：假设每一格用时相同，没有画传数据的时间。格子里的数字是第几份数据。')); draw();
+};
+
+}
+{ /* ch61.js */
+/* real answers of OLMo 2 1B at four public checkpoints, greedy: lab/walk_ch48_61.py */
+DEMOS['ch61-stage'] = (st) => {
+  const A = [{"tab": "写请假邮件", "q": "请帮我写一封邮件，向经理请下周一的假。", "oq": "Write an email asking my manager for a day off next Monday.", "base": "我约了医生，需要请这天假。我周二回来。我会在家办公。我周一会在家办公。我周一会在家办公。我周一会在家办公。……", "basezh": "有几个有关的句子，但没有称呼，没有请求，后面一直重复同一句。底座在接着写，不知道该交出一封完整的邮件，也不知道什么时候停。", "sft": "主题：申请下周一休假\n尊敬的［经理姓名］：\n您好。我想申请 5 月 15 日周一休假一天。我有几件要紧的事要办，还约了医生……我知道这个请求不一定能批准，我愿意加班补上……", "sftzh": "主题、称呼、请求、理由都有了，这就是示范教会的格式。毛病也有：用户没有说过日期和看医生，两样都是模型编的。", "dpo": "主题：申请下周一休假一天\n尊敬的［经理姓名］：\n您好。我想申请 2023 年 10 月 14 日周一休假一天。我知道大家的日程很满，我很愿意商量怎样安排……如您所知，我一直在努力完成［简要说明你的工作］……", "dpozh": "语气更周到，不再编看医生的理由，还留出方括号让用户自己填。日期仍然是编的。", "rl": "主题：申请下周一休假一天\n尊敬的［经理姓名］：\n您好。我想申请［具体日期］周一休假一天，因为临时有几件私事，需要一点弹性来处理……［你的理由］：……", "rlzh": "编出来的日期也换成了方括号。其余和上一步差别不大，因为这一步练的主要是能核对的题，请假邮件没有标准答案。", "baseen": "I have a doctor's appointment and I need to take the day off. I will be back on Tuesday. I will be working from home. I will be working from home on …", "sften": "Subject: Request for Day Off Next Monday Dear [Manager's Name], I hope this email finds you well. I am writing to request a day off on Monday, May …", "dpoen": "Subject: Request for a Day Off on Monday Next Week Dear [Manager's Name], I hope this message finds you well. I am writing to request a day off on …", "rlen": "Subject: Request for a Day Off on Monday Next Week Dear [Manager's Name], I hope this message finds you well. I am writing to request a day off on …"}, {"tab": "算苹果", "q": "商店有 48 个苹果，卖掉 3 盒，每盒 12 个，又进货 20 个。现在有多少个？", "oq": "A shop has 48 apples. It sells 3 boxes of 12 apples each. Then 20 more apples arrive. How many apples does the shop have now?", "base": "我们先想一想。先算 3 盒有多少苹果：3 乘 12 得 36 个。再把进货的 20 个加到 36 个上，36 + 20 = 56。所以商店现在有 56 个苹果。\n问：一家商店有 100 个苹果，卖掉 20 个……", "basezh": "答案应该是 32。底座会做乘法，却忘了原来的 48 个。答完也没有停，又自己出了一道新题。", "sft": "商店原来有 48 个苹果。\n卖掉 3 盒，每盒 12 个，共 3 × 12 = 36 个。\n还剩 48 − 36 = 12 个。\n又来 20 个，共 12 + 20 = 32 个。\n所以现在有 32 个苹果。", "sftzh": "照着示范里的写法一步一步算，算对了，而且答完就停。", "dpo": "商店原来有 48 个苹果。\n卖掉 3 盒，每盒 12 个，共 3 × 12 = 36 个。\n现在有 48 − 36 = 12 个。\n又来 20 个，共 12 + 20 = 32 个。\n所以现在有 32 个苹果。", "dpozh": "和上一步几乎一样。偏好训练主要改写法，对算术的影响小。", "rl": "商店原来有 48 个苹果。\n卖掉 3 盒，每盒 12 个，共 3 × 12 = 36 个。\n现在有 48 − 36 = 12 个。\n又来 20 个，增加到 12 + 20 = 32 个。\n所以现在有 32 个苹果。", "rlzh": "这道题前面已经会了，所以看不出变化。强化学习的作用要在更难的题上看。", "baseen": "Let's think first. Chain of thought: First, we need to find out how many apples are in the 3 boxes. Since each box has 12 apples, we multiply 3 by 12 …", "sften": "The shop initially had 48 apples. It then sold 3 boxes of 12 apples each, which amounts to 3 * 12 = 36 apples. So the shop was left with 48 - 36 = 12 …", "dpoen": "The shop initially had 48 apples. It sold 3 boxes of 12 apples each, which amounts to 3 * 12 = 36 apples. So the shop now has 48 - 36 = 12 apples. …", "rlen": "The shop initially had 48 apples. It sold 3 boxes of 12 apples each, which amounts to 3 * 12 = 36 apples. So the shop now has 48 - 36 = 12 apples. …"}]; const WHEN = [['base', '底座'], ['sft', '指令微调后'], ['dpo', '偏好训练后'], ['rl', '强化学习后']]; let q = 0; let k = 'base';
+  const box = h('div', { style: 'border:1.5px solid var(--line);border-radius:14px;padding:14px 16px;min-height:330px;margin-bottom:12px' });
+  const draw = () => { box.textContent = ''; box.append(h('p', { style: 'margin:0 0 4px;font-size:15px;font-weight:600', text: A[q].q }), h('p', { style: 'margin:0 0 12px;font-size:14px;color:var(--ink2)', text: '英文原题：' + A[q].oq }), h('p', { style: 'margin:0;padding:12px 14px;border-radius:10px;font-size:14.5px;line-height:1.6;white-space:pre-line;overflow-wrap:anywhere;background:color-mix(in oklab,var(--s1) 12%,var(--bg))', text: A[q][k] }), h('p', { style: 'margin:10px 0 0;font-size:15px;font-weight:600;color:var(--ink)', text: A[q][k + 'zh'] }), h('p', { style: 'margin:10px 0 0;font-size:13px;line-height:1.5;color:var(--ink2);overflow-wrap:anywhere', text: '英文原文：' + A[q][k + 'en'] })); };
+  st.append(ctl(seg('请求', A.map((a, i) => [i, a.tab]), 0, (v) => { q = v; draw(); })), ctl(seg('时刻', WHEN, k, (v) => { k = v; draw(); })), box, prov('OLMo 2 1B 的四个公开检查点，每步取概率最高的 token；蓝框里是中文译文，过长的只译开头。')); draw();
+};
+
+}
+{ /* ch62.js */
+/* ch62: where KL is used, a KL to pull by hand, one peak learning two */
+DEMOS['ch62-where'] = (st) => {
+  const U = [
+    ['pre', '预训练', '网页里的真实文字', '正在训练的模型', '让模型写出的比例，靠近真实文字的比例。训练时压低的是交叉熵，效果等于压低 KL。'],
+    ['sft', '指令微调', '人写的示范回答', '正在训练的模型', '和预训练是同一个损失，数据换成示范回答。'],
+    ['dis', '蒸馏', '老师模型', '学生模型', '学生的概率越接近老师，KL 越小。这里 KL 本身就是损失。'],
+    ['rl', '偏好与强化学习', '训练开始时的模型', '正在训练的模型', '模型要追高分，KL 防止模型为了分数改得太多。奖励里减去 β 乘 KL，β 越大，模型离起点越近。'],
+    ['look', '训练后检查', '训练前的模型', '训练后的模型', '不参与训练，只用来看：在哪些词上，训练前后的概率变得最多。']];
+  let k = 'rl'; const line = say();
+  const cv = canvas((box, W) => {
+    const u = U.find((x) => x[0] === k); const H = 132; const slim = W < 480; const bw = slim ? 138 : 210; const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, style: 'fill:var(--ink);font-size:15px', role: 'img', 'aria-label': `${u[1]}：${u[2]}和${u[3]}比` });
+    const bars = [[0.5, 0.25, 0.15, 0.1], [0.3, 0.4, 0.1, 0.2]];
+    [[0, 'var(--s2)', u[2], '拿来对照的'], [W - bw, 'var(--s1)', u[3], '被量的']].forEach(([x, c, t, r], j) => {
+      g.append(s('rect', { x: x + 1, y: 1, width: bw - 2, height: H - 2, rx: 10, style: `fill:color-mix(in oklab, ${c} 9%, var(--bg));stroke:${c}` }), s('text', { x: x + bw / 2, y: 24, 'text-anchor': 'middle', style: 'fill:var(--ink2);font-size:13.5px', text: r }), s('text', { x: x + bw / 2, y: 47, 'text-anchor': 'middle', 'font-weight': 600, text: t }));
+      bars[j].forEach((v, i) => g.append(s('rect', { x: x + bw / 2 - 50 + i * 26, y: H - 14 - v * 100, width: 21, height: v * 100, rx: 3, style: `fill:${c}` })));
+    });
+    const a = bw + 8; const b = W - bw - 8; g.append(s('line', { x1: a, x2: b, y1: 74, y2: 74, style: 'stroke:var(--ink2)', 'stroke-width': 1.5, 'stroke-dasharray': '4 4' }), s('text', { x: W / 2, y: 62, 'text-anchor': 'middle', 'font-weight': 600, text: slim ? 'KL' : 'KL：差多远' }));
+    box.append(g);
+  });
+  const draw = () => { cv.redraw(); line.textContent = U.find((x) => x[0] === k)[4]; };
+  st.append(ctl(seg('点一个用到 KL 的地方', U.map((x) => [x[0], x[1]]), k, (v) => { k = v; draw(); })), cv, line, prov('柱子是示意，代表各种写法的概率。')); draw();
+};
+
+DEMOS['ch62-drag'] = (st) => {
+  const NAME = ['您好', '尊敬的', '嗨', '老板']; const P = [0.5, 0.3, 0.15, 0.05]; let raw = [4, 3, 1.5, 1.5]; const line = say(); const nums = numbers();
+  const f = (v, d) => (Math.abs(v) < 0.5 * 10 ** -d ? 0 : v).toFixed(d).replace('-', '−'); const Q = () => { const z = raw.reduce((a, b) => a + b, 0); return raw.map((x) => x / z); };
+  const H = -P.reduce((t, p) => t + p * Math.log(p), 0);
+  const cv = canvas((box, W) => {
+    const q = Q(); const h0 = 210; const g = s('svg', { viewBox: `0 0 ${W} ${h0}`, height: h0, style: 'fill:var(--ink);font-size:14px', role: 'img', 'aria-label': '两个模型的概率，和每种写法对 KL 的贡献' }); const cw = W / 4; const bw = Math.min(44, cw * 0.34); const base = 142;
+    NAME.forEach((n, i) => {
+      const c = cw * (i + 0.5); [[P[i], 'var(--s2)', -bw - 2], [q[i], 'var(--s1)', 2]].forEach(([v, col, dx]) => { const y = Math.max(2, v * 120); g.append(s('rect', { x: c + dx, y: base - y, width: bw, height: y, rx: 4, style: `fill:${col}` }), s('text', { x: c + dx + bw / 2, y: base - y - 5, 'text-anchor': 'middle', style: 'font-size:13px', text: pct(v) })); });
+      const t = P[i] * Math.log(P[i] / q[i]); g.append(s('text', { x: c, y: base + 19, 'text-anchor': 'middle', 'font-weight': 600, text: n }), s('text', { x: c, y: base + 62, 'text-anchor': 'middle', style: `fill:${t > 0.02 ? 'var(--ink)' : 'var(--ink2)'}`, 'font-weight': t > 0.02 ? 600 : null, text: (t > 0.0005 ? '+' : '') + f(t, 3) }));
+    });
+    g.append(s('line', { x1: 0, x2: W, y1: base, y2: base, style: 'stroke:var(--line)' }), s('text', { x: 0, y: base + 40, style: 'fill:var(--ink2);font-size:13px', text: '每种写法贡献的一项：' }));
+    box.append(g);
+  });
+  const draw = () => {
+    const q = Q(); const t = P.map((p, i) => p * Math.log(p / q[i])); const kl = Math.max(0, t.reduce((a, b) => a + b, 0)); const top = t.indexOf(Math.max(...t));
+    nums.show([[f(kl, 3), 'KL，四项之和'], [f(H, 3), '真实比例的熵，不随模型变'], [f(H + kl, 3), '交叉熵 = 熵 + KL']]);
+    line.textContent = kl < 0.003 ? '两组柱子几乎一样高，KL 接近 0，交叉熵降到最低，等于熵。' : `“${NAME[top]}”贡献最大：真实比例 ${pct(P[top])}，模型只给 ${pct(q[top])}。`; cv.redraw();
+  };
+  const sl = NAME.map((n, i) => slider(n, { min: 0.1, max: 10, step: 0.1, value: raw[i], fmt: () => pct(Q()[i]) }, (v) => { raw[i] = v; sl.forEach((b, j) => b.set(raw[j])); draw(); }));
+  const go = (r) => { raw = r; sl.forEach((b, j) => b.set(raw[j])); draw(); };
+  st.append(ctl(...sl), ctl(button('和真实比例一样', () => go([5, 3, 1.5, 0.5])), button('几乎不写“尊敬的”', () => go([6, 0.1, 2, 0.6]))), legend([['真实比例', 'var(--s2)', true], ['模型', 'var(--s1)', true]]), cv, nums, line, prov('比例是编的。四个滑块调的是模型给四种写法的分量，换算成概率后加起来是 100%。')); go(raw);
+};
+
+DEMOS['ch62-peaks'] = (st) => {
+  const C = Math.log(Math.sqrt(2 * Math.PI)); const LN = (x, m, d) => -((x - m) ** 2) / (2 * d * d) - Math.log(d) - C;
+  const lp = (x) => { const a = LN(x, -2.5, 0.6); const b = LN(x, 2.5, 0.6); const m = Math.max(a, b); return m + Math.log(0.5 * Math.exp(a - m) + 0.5 * Math.exp(b - m)); };
+  const kl = (mu, sd, dx) => { let f = 0; let r = 0; for (let x = -14; x <= 14; x += dx) { const a = lp(x); const b = LN(x, mu, sd); f += Math.exp(a) * (a - b) * dx; r += Math.exp(b) * (b - a) * dx; } return [f, r]; };
+  // the best single peak for each order, by search over centre and width
+  const best = (w) => { let o = [1e9]; for (let m = -4; m <= 0.001; m += 0.1) for (let d = 0.3; d <= 3.5; d += 0.1) { const v = kl(m, d, 0.1)[w]; if (v < o[0]) o = [v, m, d]; } return [o[1], o[2]]; };
+  const F = best(0); const R = best(1); let mode = 'f'; let mu = F[0]; let sd = F[1]; const nums = numbers(); const line = say(); const xs = Array.from({ length: 121 }, (_, i) => -6 + i / 10);
+  const cv = canvas((box, W) => lines(box, W, { h: 240, xs: (v) => v, x: [-6, 6], y: [0, 0.8], xt: [-2.5, 0, 2.5], yt: [0, 0.4, 0.8], yf: (v) => v.toFixed(1), xf: (v) => ({ '-2.5': '正式', 0: '半正式半随意', 2.5: '随意' })[v] || '', xh: () => '出现得多不多', yh: (v) => v.toFixed(2), xl: '邮件的语气', alt: '目标有两个峰，学生只有一个峰', series: [{ n: '目标', c: 'var(--s2)', p: xs.map((x) => [x, Math.exp(lp(x))]), dash: '7 5' }, { n: '学生', c: 'var(--s1)', p: xs.map((x) => [x, Math.exp(LN(x, mu, sd))]) }] }));
+  const draw = () => {
+    const [f, r] = kl(mu, sd, 0.02); const t = (v) => (v > 50 ? '大于 50' : v.toFixed(2)); nums.show([[t(f), 'KL(目标‖学生)'], [t(r), 'KL(学生‖目标)']]);
+    line.textContent = mode === 'f' ? '学生摊得很宽，两种语气都覆盖到了，代价是中间也常写，而目标几乎从不写半正式半随意的邮件。' : mode === 'r' ? '学生只写正式的邮件，写出来的每一封都合格，但是随意的写法完全丢了。换成只写随意的，数值一样。' : '拖动中心和宽度，看两个数怎样此消彼长。';
+    sl.style.display = mode === 'me' ? '' : 'none'; cv.redraw();
+  };
+  const a = slider('学生的中心', { min: -4, max: 4, step: 0.1, value: mu, fmt: (v) => v.toFixed(1).replace('-', '−') }, (v) => { mu = v; draw(); }); const b = slider('学生的宽度', { min: 0.3, max: 3.5, step: 0.1, value: sd, fmt: (v) => v.toFixed(1) }, (v) => { sd = v; draw(); }); const sl = ctl(a, b);
+  st.append(ctl(seg('学生怎样训练', [['f', '压低 KL(目标‖学生)'], ['r', '压低 KL(学生‖目标)'], ['me', '自己拖']], mode, (v) => { mode = v; if (v !== 'me') { [mu, sd] = v === 'f' ? F : R; a.set(mu); b.set(sd); } draw(); })), sl, legend([['目标：两个峰', 'var(--s2)', false, true], ['学生：只有一个峰', 'var(--s1)']]), cv, nums, line, prov('目标是编的；前两种结果是在所有中心和宽度里搜出的最小值。')); draw();
+};
+
+DEMOS['ch62-ent'] = (st) => {
+  const NAME = ['火锅', '面条', '饺子', '沙拉']; const L = [2, 1.2, 0.6, 0]; let T = 1; const nums = numbers(); const line = say();
+  const P = () => { const e = L.map((x) => Math.exp(x / T)); const z = e.reduce((a, b) => a + b, 0); return e.map((x) => x / z); };
+  const cv = canvas((box, W) => {
+    const p = P(); const H = 170; const cw = W / 4; const bw = Math.min(64, cw * 0.6); const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, style: 'fill:var(--ink);font-size:14px', role: 'img', 'aria-label': '四种接法的概率' });
+    NAME.forEach((n, i) => { const c = cw * (i + 0.5); const y = Math.max(2, p[i] * 116); g.append(s('rect', { x: c - bw / 2, y: 142 - y, width: bw, height: y, rx: 5, style: 'fill:var(--s1)' }), s('text', { x: c, y: 136 - y, 'text-anchor': 'middle', text: pct(p[i]) }), s('text', { x: c, y: 163, 'text-anchor': 'middle', 'font-weight': 600, text: n })); });
+    g.append(s('line', { x1: 0, x2: W, y1: 142, y2: 142, style: 'stroke:var(--line)' })); box.append(g);
+  });
+  const draw = () => { const p = P(); const e = -p.reduce((t, x) => t + (x > 1e-12 ? x * Math.log(x) : 0), 0); nums.show([[e.toFixed(2), '熵'], [Math.exp(e).toFixed(1) + ' 种', '相当于在几种机会相等的写法里挑']]); line.textContent = e < 0.35 ? '几乎只有一种接法，熵接近 0。' : e > 1.33 ? '四种接法差不多一样多，熵接近最大值 1.39。' : '有主有次，熵在中间。'; cv.redraw(); };
+  st.append(ctl(slider('分散程度（温度）', { min: 0.2, max: 6, step: 0.1, value: T, fmt: (v) => v.toFixed(1) }, (v) => { T = v; draw(); })), cv, nums, line, prov('四种接法和分数是编的。概率由分数除以温度再做 softmax 得到。')); draw();
+};
+
+}
+{ /* ch63.js */
+/* ch63: DPO on four possible answers. Every number is computed here from made-up starting chances; ch63-real is our own small run (lab, code/dpo.py). */
+(() => {
+  const S = ['甲', '乙', '丙', '丁']; const N = ['甲 简短的邮件', '乙 先问请几天', '丙 客套很长', '丁 只给建议']; const REF = [0.3, 0.2, 0.4, 0.1]; const f = (v, n = 2) => (v < 0 ? '−' : '') + Math.abs(v).toFixed(n); const sg = (v) => (v > 0.004 ? '+' : '') + f(v);
+  const FEAT = { own: [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]], shared: [[1, 0], [0, 0], [1.6, 1], [-1, 0]] };
+  const machine = (st, mode, pick) => {
+    let net = mode; let u; let n; const out = say(); const nums = numbers();
+    const probs = () => { const e = FEAT[net].map((w, i) => REF[i] * Math.exp(w.reduce((t, x, j) => t + x * u[j], 0))); const t = e.reduce((a, b) => a + b); return e.map((x) => x / t); };
+    const state = () => { const p = probs(); const a = Math.log(p[0] / REF[0]); const b = Math.log(p[2] / REF[2]); return { p, a, b, m: a - b, loss: Math.log1p(Math.exp(b - a)), push: 1 / (1 + Math.exp(a - b)) }; };
+    const reset = () => { u = FEAT[net][0].map(() => 0); n = 0; };
+    const cv = canvas((box, W) => {
+      const { p } = state(); const H = 196; const lab = W < 480 ? 104 : 124; const x1 = W - 52; const X = (v) => lab + v / 0.85 * (x1 - lab); const C = ['var(--s1)', 'var(--mute)', 'var(--s2)', 'var(--mute)'];
+      const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, style: 'fill:var(--ink);font-size:14px', role: 'img', 'aria-label': `第 ${n} 步，四种回答的概率：` + p.map((v, i) => S[i] + pct(v)).join('，') });
+      p.forEach((v, i) => { const y = 24 + i * 48; g.append(s('text', { x: 0, y: y + 5, 'font-weight': i % 2 ? null : 600, text: N[i] }), s('rect', { x: lab, y: y - 13, width: x1 - lab, height: 26, rx: 5, style: 'fill:var(--tint)' }), s('rect', { x: lab, y: y - 13, width: Math.max(2, X(v) - lab), height: 26, rx: 5, style: `fill:${C[i]}`, opacity: 0.75 }), s('path', { d: `M${X(REF[i])} ${y - 19}v38`, style: 'stroke:var(--ink)', 'stroke-width': 2, 'stroke-dasharray': '4 3' }), s('text', { x: W, y: y + 5, 'text-anchor': 'end', 'font-weight': 600, text: pct(v) })); });
+      box.append(g);
+    });
+    const draw = () => {
+      const q = state(); nums.show([[sg(q.a), '甲涨了多少（log 概率）'], [sg(q.b), '丙涨了多少（log 概率）'], [f(q.m), '分差：甲减丙'], [f(q.loss), '损失']]);
+      if (!n) out.textContent = '还没有训练，四根条都停在虚线上。'; else if (pick) { const j = q.p.indexOf(Math.max(...q.p)); out.textContent = `第 ${n} 步：损失 ${f(q.loss)}。甲从 30% 变成 ${pct(q.p[0])}，丁从 10% 变成 ${pct(q.p[3])}，现在最常写的是${S[j]}。`; } else out.textContent = `第 ${n} 步：甲从 30% 变成 ${pct(q.p[0])}，丙从 40% 变成 ${pct(q.p[2])}。下一步的推力是 ${f(q.push)}，开始时是 0.50。`;
+      cv.redraw();
+    };
+    const step = (k) => () => { for (let i = 0; i < k; i += 1) { const { push } = state(); u = u.map((v, j) => v + push * (FEAT[net][0][j] - FEAT[net][2][j])); n += 1; } draw(); };
+    st.append(ctl(pick ? seg('参数怎样安排', [['shared', '共用参数'], ['own', '各调各的']], net, (v) => { net = v; reset(); draw(); }) : null, button('走一步', step(1)), button('重来', () => { reset(); draw(); })), legend([['现在的概率：甲', 'var(--s1)', true], ['丙', 'var(--s2)', true], ['虚线：旧模型的概率', 'var(--ink)', false, true]]), cv, nums, out, prov(pick ? '模拟数据，假设模型只会这四种回答，β = 1。共用参数时，模型只能调两个数：“像正式邮件”和“客套”。甲、乙、丙、丁在“像正式邮件”上是 1、0、1.6、−1，只有丙客套。' : '模拟数据，假设模型只会这四种回答，每种单独调整，β = 1。')); reset(); draw();
+  };
+  DEMOS['ch63-step'] = (st) => machine(st, 'own', false);
+  DEMOS['ch63-shared'] = (st) => machine(st, 'shared', true);
+  DEMOS['ch63-beta'] = (st) => {
+    const B = [0.05, 0.1, 0.2, 0.5, 1]; let k = 2; const P = 1 / (1 + Math.exp(-1)); const out = say(); const O = [-24, -30]; const C = ['var(--s1)', 'var(--s2)'];
+    const cv = canvas((box, W) => {
+      const m = Math.log(P / (1 - P)) / B[k]; const now = [O[0] + m / 2, O[1] - m / 2]; const H = 172; const lab = W < 480 ? 34 : 124; const X = (v) => lab + 12 + (v + 42) / 30 * (W - lab - 30);
+      const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, style: 'fill:var(--ink);font-size:14px', role: 'img', 'aria-label': `β 是 ${B[k]} 时，甲和丙停下的位置` });
+      now.forEach((v, i) => { const y = 34 + i * 62; g.append(s('text', { x: 0, y: y + 5, 'font-weight': 600, text: W < 480 ? ['甲', '丙'][i] : [N[0], N[2]][i] }), s('line', { x1: X(-42), x2: X(-12), y1: y, y2: y, style: 'stroke:var(--line)', 'stroke-width': 2 }), s('line', { x1: X(O[i]), x2: X(v), y1: y, y2: y, style: `stroke:${C[i]}`, 'stroke-width': 6, opacity: 0.5 }), s('path', { d: `M${X(O[i])} ${y - 14}v28`, style: 'stroke:var(--ink)', 'stroke-width': 2, 'stroke-dasharray': '4 3' }), s('circle', { cx: X(v), cy: y, r: 8, style: `fill:${C[i]}` }), s('text', { x: X(v), y: y - 14, 'text-anchor': 'middle', 'font-weight': 600, style: 'stroke:var(--bg);stroke-width:4px;paint-order:stroke', text: f(v, 1) })); });
+      [-40, -30, -20].forEach((v) => g.append(s('text', { x: X(v), y: 140, 'text-anchor': 'middle', text: f(v, 0) }))); g.append(s('text', { x: X(-12), y: 164, 'text-anchor': 'end', text: 'log 概率，越靠右越可能写出来' })); box.append(g);
+    });
+    const draw = () => { const m = Math.log(P / (1 - P)) / B[k]; out.textContent = `β = ${B[k]}：分差要拉到 ${f(m, 0)} 才停，因为 ${B[k]} × ${f(m, 0)} = 1，正好对应 73%。`; cv.redraw(); };
+    st.append(ctl(slider('β', { min: 0, max: 4, step: 1, value: k, fmt: (v) => String(B[v]) }, (v) => { k = v; draw(); })), legend([['甲停下的位置', 'var(--s1)', true], ['丙停下的位置', 'var(--s2)', true], ['虚线：旧模型', 'var(--ink)', false, true]]), cv, out, prov('按公式算出的终点，起点 −24 和 −30 是编的。假设 100 个人里有 73 个选甲，并且分差由甲涨一半、丙跌一半得来。')); draw();
+  };
+  DEMOS['ch63-real'] = (st) => {
+    const T = [[5, -156, -128, 0.15], [10, -166, -220, 0], [20, -153, -254, 0], [30, -147, -258, 0]];
+    const cv = canvas((box, W) => lines(box, W, { h: 260, xs: (v) => v, x: [0, 30], y: [-280, -100], xt: [0, 5, 10, 20, 30], yt: [-250, -200, -150, -100], yf: (v) => f(v, 0), xf: String, xh: (v) => `第 ${v} 步`, xl: '训练到第几步', alt: '被选中的回答的 log 概率基本不动，落选回答的一路下降', series: [{ n: '被选中的回答', c: 'var(--s1)', dots: true, p: T.map((t) => [t[0], t[1]]) }, { n: '落选的回答', c: 'var(--s2)', dots: true, p: T.map((t) => [t[0], t[2]]) }] }));
+    st.append(legend([['被选中的回答', 'var(--s1)'], ['落选的回答', 'var(--s2)']]), cv, prov('真实训练：Qwen2.5-0.5B-Instruct，40 对回答，学习率 0.0003，共 30 步。纵轴是整份回答的 log 概率，每个点是最近 5 步的平均，越靠上越可能写出来。'));
+  };
+})();
+
+}
+{ /* ch64.js */
+/* The same training run with and without subtracting the mean score. Three answers, softmax over three numbers. */
+DEMOS['ch64-base'] = (st) => {
+  const P0 = [0.5, 0.3, 0.2]; const LR = 0.1; const K = 100; const RUNS = 12; let add = 10; let k = 30; let seed = 1; let R;
+  const soft = (z) => { const e = z.map(Math.exp); const t = e.reduce((a, x) => a + x, 0); return e.map((x) => x / t); };
+  const sim = () => {
+    const one = (u, base) => { const z = P0.map(Math.log); const out = [P0[1]]; for (let t = 0; t < K; t += 1) { const p = soft(z); const q = u(); const a = q < p[0] ? 0 : q < p[0] + p[1] ? 1 : 2; const r = add + (a === 1 ? 1 : 0); const b = base ? add + p[1] : 0; for (let j = 0; j < 3; j += 1) z[j] += LR * (r - b) * ((j === a ? 1 : 0) - p[j]); out.push(soft(z)[1]); } return out; };
+    R = [false, true].map((base) => Array.from({ length: RUNS }, (_, i) => one(rng(seed * 1000 + i), base)));
+  };
+  const line = say();
+  const cv = canvas((box, W) => {
+    const two = W >= 520; const gap = 28; const pw = two ? (W - gap) / 2 : W; const ph = two ? 236 : 168; const H = two ? ph : 2 * ph + 8;
+    const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': '十二次训练里，正确回答 22 的概率怎样变化' });
+    R.forEach((runs, j) => {
+      const x0 = two ? j * (pw + gap) : 0; const y0 = two ? 0 : j * (ph + 8); const l = 50; const top = 32; const bot = ph - 24; const X = (t) => x0 + l + t / K * (pw - l - 8); const Y = (v) => y0 + bot - v * (bot - top); const c = j ? 'var(--s1)' : 'var(--s2)';
+      g.append(s('text', { x: x0, y: y0 + 16, class: 'b', text: j ? '减去平均分' : '不减' }));
+      [0, 0.5, 1].forEach((v) => g.append(s('line', { x1: X(0), x2: X(K), y1: Y(v), y2: Y(v), style: 'stroke:var(--hair)' }), s('text', { x: x0 + l - 6, y: Y(v) + 5, 'text-anchor': 'end', text: pct(v) })));
+      runs.forEach((r) => { g.append(s('path', { d: r.slice(0, k + 1).map((v, t) => (t ? 'L' : 'M') + X(t).toFixed(1) + ' ' + Y(v).toFixed(1)).join(''), fill: 'none', style: `stroke:${c}`, 'stroke-width': 1.6, opacity: 0.55 }), s('circle', { cx: X(k), cy: Y(r[k]), r: 4, style: `fill:${c}` })); });
+      g.append(s('text', { x: X(0), y: y0 + ph - 4, text: '0 步' }), s('text', { x: X(K), y: y0 + ph - 4, 'text-anchor': 'end', text: `${K} 步` }));
+    });
+    box.append(g);
+  });
+  const draw = () => { const n = R.map((q) => q.filter((r) => r[k] > 0.5).length); line.textContent = k ? `第 ${k} 步，“22”的概率超过一半的训练：不减时 ${RUNS} 次里有 ${n[0]} 次，减去平均分后有 ${n[1]} 次。` : '每个点是一次训练，都从 30% 出发。把滑块往右拖。'; cv.redraw(); };
+  const sl = slider('训练到第几步', { min: 0, max: K, step: 1, value: k, fmt: (v) => `${v} 步` }, (v) => { k = v; draw(); });
+  st.append(ctl(sl), ctl(seg('打分', [[10, '10 分和 11 分'], [0, '0 分和 1 分']], add, (v) => { add = v; sim(); draw(); }), button('换一批运气', () => { seed += 1; sim(); draw(); })), line, cv, prov(`模拟。竖轴是“22”的概率。每步只抽一份回答，步长 ${LR}，每种做法各训练 ${RUNS} 次。平均分按当前概率直接算出。`)); sim(); draw();
+};
+
+/* Four written answers, one score each; what a fragment gets when the pushes are added up. */
+DEMOS['ch64-tokens'] = (st) => {
+  const ANS = [[['所以'], ['5×2=10'], ['加得 22'], 1], [['所以'], ['12+5=17'], ['乘得 34'], 0], [['所以'], ['5×2=10'], ['加得 21'], 0], [['所以'], ['5×2=10'], ['加得 22'], 1]].map((a) => ({ t: a.slice(0, 3).map((x) => x[0]), r: a[3] }));
+  const mean = ANS.reduce((q, a) => q + a.r, 0) / ANS.length; let pick = null; const line = say(); const f = (x) => (x ? (x > 0 ? '+' : '−') + Math.abs(x).toFixed(1) : '0');
+  const cv = canvas((box, W) => {
+    const slim = W < 480; const H = 226; const lab = slim ? 0 : 58; const right = slim ? 94 : 150; const cw = (W - lab - right) / 3;
+    const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'group', 'aria-label': '四份回答，每份三个片段' });
+    g.append(s('text', { x: W - right + 10, y: 16, text: slim ? '得分−平均' : '得分 − 平均分' }));
+    ANS.forEach((a, i) => {
+      const y = 50 + i * 48; const v = a.r - mean; const c = v > 0 ? 'var(--s1)' : 'var(--s2)'; if (!slim) g.append(s('text', { x: 0, y: y + 5, text: `第 ${i + 1} 份` }));
+      a.t.forEach((t, j) => {
+        const on = pick === t; const go = () => { pick = t; draw(); };
+        g.append(s('g', { role: 'button', tabindex: 0, 'aria-label': `第 ${i + 1} 份的 ${t}`, style: `cursor:pointer;opacity:${pick && !on ? 0.4 : 1}`, on: { click: go, keydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } } } },
+          s('rect', { x: lab + j * cw + 2, y: y - 19, width: cw - 6, height: 38, rx: 9, style: `fill:color-mix(in oklab, ${c} 24%, var(--bg));stroke:${on ? c : 'none'}`, 'stroke-width': 2 }),
+          s('text', { x: lab + (j + 0.5) * cw - 1, y: y + 5, 'text-anchor': 'middle', class: on ? 'b' : null, text: t })));
+      });
+      g.append(s('text', { x: W - right + 10, y: y + 5, class: 'b', style: `fill:${c}`, text: slim ? f(v) : `${a.r} − ${mean} = ${f(v)}` }));
+    });
+    box.append(g);
+  });
+  const draw = () => {
+    if (!pick) line.textContent = '点任意一个片段，看四份回答合起来怎样推它。'; else { const v = ANS.filter((a) => a.t.includes(pick)).map((a) => a.r - mean); const sum = v.reduce((q, x) => q + x, 0); line.textContent = `“${pick}”出现 ${v.length} 次：${v.map(f).join(' ')}${v.length > 1 ? ` = ${f(sum)}` : ''}。${sum > 0 ? '合起来被抬高。' : sum < 0 ? '合起来被压低。' : '合起来不动。'}`; }
+    cv.redraw();
+  };
+  st.append(line, cv, prov('四份回答是编的。蓝色是抬高，橙色是压低。为了好读，把一小段文字当成一个 token。')); draw();
+};
+
+/* Where the chain from parameters to the score can and cannot be differentiated. */
+DEMOS['ch64-gap'] = (st) => {
+  const C = { sft: [['参数', '概率', '损失'], [['计算', 1], ['取 −log', 1]]], rl: [['参数', '概率', '回答', '分数'], [['计算', 1], ['抽签', 0], ['判分', 0]]] }; let k = 'rl'; const line = say();
+  const cv = canvas((box, W) => {
+    const [N, L] = C[k]; const slim = W < 480; const H = 116; const n = N.length; const bw = slim ? 52 : 92; const gap = (W - 4 * bw - 2) / 3; const X = (i) => 1 + i * (bw + gap); const y = 58;
+    const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': k === 'rl' ? '参数到概率能求导，抽签和判分两段断开' : '参数到概率、概率到损失都能求导' });
+    N.forEach((t, i) => g.append(s('rect', { x: X(i), y: y - 21, width: bw, height: 42, rx: 9, style: 'fill:var(--tint)' }), s('text', { x: X(i) + bw / 2, y: y + 5, 'text-anchor': 'middle', class: 'b', text: t })));
+    L.forEach(([t, ok], i) => { const a = X(i) + bw + 4; const b = X(i + 1) - 4; const m = (a + b) / 2; const c = ok ? 'var(--s1)' : 'var(--s2)';
+      g.append(s('path', { d: `M${a} ${y}H${b}M${b - 6} ${y - 5}l6 5l-6 5`, fill: 'none', style: `stroke:${c}`, 'stroke-width': 2, 'stroke-dasharray': ok ? null : '4 4' }), s('text', { x: m, y: 22, 'text-anchor': 'middle', text: t }), s('text', { x: m, y: 104, 'text-anchor': 'middle', class: 'b', style: `fill:${c}`, text: ok ? '能求导' : '断开' })); });
+    box.append(g);
+  });
+  const draw = () => { line.textContent = k === 'rl' ? '分数变化的信息传不回概率，只剩“参数到概率”这一段能用。' : '两段都能求导，损失可以一路传回参数。'; cv.redraw(); };
+  st.append(ctl(seg('训练办法', [['sft', '指令微调'], ['rl', '按分数训练']], k, (v) => { k = v; draw(); })), cv, line); draw();
+};
+
+}
+{ /* ch65.js */
+/* The teacher is GPT-2 small on "She drank a cup of": scores relative to the best word, lab/walk_distill.py. */
+DEMOS['ch65-soft'] = (st) => {
+  const Z = [['coffee', '咖啡', 0], ['tea', '茶', -0.416], ['water', '水', -1.845], ['wine', '酒', -2.344], ['milk', '牛奶', -2.866], ['sand', '沙子', -8.962]]; let T = 1; const line = say();
+  const soft = () => { const e = Z.map((x) => Math.exp(x[2] / T)); const z = e.reduce((a, b) => a + b); return e.map((x) => x / z); }; const show = (x) => (x > 0 && x < 0.001 ? '<0.1%' : pct(x, x > 0 && x < 0.0995 ? 1 : 0));
+  const cv = canvas((box, W) => {
+    const slim = W < 480; const P = soft(); const H = 6 * 34 + 34; const l = slim ? 62 : 116; const gap = slim ? 10 : 24; const w = (W - l - gap) / 2; const bar = w - 48; const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, style: 'fill:var(--ink);font-size:14px', role: 'img', 'aria-label': '左边只有一个正确答案，右边是老师给六个词的概率' });
+    ['只看训练文本', '老师的概率'].forEach((t, i) => g.append(s('text', { x: l + i * (w + gap), y: 15, 'font-weight': 600, text: t })));
+    Z.forEach(([a, b], k) => { const y = 32 + k * 34; g.append(s('text', { x: 0, y: y + 17, text: slim ? b : `${a} ${b}` })); [[k === 1 ? 1 : 0, 'var(--s1)'], [P[k], 'var(--s2)']].forEach(([v, c], i) => { const x = l + i * (w + gap); g.append(s('rect', { x, y, width: bar, height: 24, rx: 5, style: 'fill:var(--tint)' }), s('rect', { x, y, width: Math.max(v ? 1 : 0, v * bar), height: 24, rx: v * bar > 10 ? 5 : 0, style: `fill:${c}` }), s('text', { x: x + bar + 6, y: y + 17, text: show(v) })); }); });
+    box.append(g);
+  });
+  const draw = () => { const P = soft(); cv.redraw(); line.textContent = `温度 ${T}：老师给 coffee ${show(P[0])}，给 milk ${show(P[4])}，给 sand ${show(P[5])}。`; };
+  st.append(ctl(slider('温度 T', { min: 1, max: 8, step: 0.5, value: T }, (v) => { T = v; draw(); })), cv, line, prov('老师是 GPT-2 small，真实的打分。只取六个词，概率在六个词之间重新分配，所以加起来是 100%。')); draw();
+};
+/* Three ways to learn from a teacher: who writes the text, what the teacher hands over. Probabilities are made up and match the walk above. */
+DEMOS['ch65-who'] = (st) => {
+  const text = [['乘得10', '和是', '22', '。'], ['乘得10', '和是', '22', '。'], ['乘得10', '和是', '21', '。']]; const P = [[[1, 0, 0], [1, 0, 0], [1, 0, 0], [1, 0, 0]], [[0.6, 0.3, 0.1], [0.8, 0.1, 0.1], [0.9, 0.05, 0.05], [0.9, 0.05, 0.05]], [[0.6, 0.3, 0.1], [0.8, 0.1, 0.1], [0.05, 0.9, 0.05], [0.3, 0.6, 0.1]]];
+  const SAY = ['老师写好一份回答。学生只拿到文字，每个位置只有一个目标词，不知道老师还考虑过哪些词。', '文字还是老师写的。老师另外交出每个位置上各个词的概率，学生的概率要逐格靠近。', '文字换成学生写的，第三格写错了。老师读学生的文字，在每个位置给出自己的概率：第三格主要给了 22，第四格更想接“不对”。'];
+  let k = 0; const line = say();
+  const cv = canvas((box, W) => {
+    const slim = W < 480; const l = slim ? 66 : 128; const cw = (W - l) / 4; const bw = Math.min(cw - 8, 116); const H = 236; const me = k === 2 ? 'var(--s1)' : 'var(--s2)'; const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, style: 'fill:var(--ink);font-size:14px', role: 'img', 'aria-label': SAY[k] });
+    const X = (i) => l + cw * (i + 0.5); const lab = (y, a, b, c) => g.append(s('text', { x: 0, y, 'font-weight': 600, style: c ? `fill:${c}` : null, text: a }), s('text', { x: 0, y: y + 19, text: b }));
+    lab(26, k === 2 ? '学生' : '老师', slim ? '写文字' : '写出这段文字', me); text[k].forEach((t, i) => g.append(s('rect', { x: X(i) - bw / 2, y: 14, width: bw, height: 34, rx: 8, style: `fill:color-mix(in oklab, ${me} 26%, var(--bg))` }), s('text', { x: X(i), y: 36, 'text-anchor': 'middle', 'font-weight': 600, text: t }), s('path', { d: `M${X(i)} 54V70M${X(i) - 4} 65L${X(i)} 71L${X(i) + 4} 65`, fill: 'none', style: 'stroke:var(--ink2)', 'stroke-width': 1.6 })));
+    lab(108, k ? '老师' : (slim ? '文字' : '文字本身'), k ? (slim ? '给概率' : '给出每个词的概率') : (slim ? '当答案' : '就是标准答案'), k ? 'var(--s2)' : null);
+    P[k].forEach((p, i) => { const b = Math.min(24, bw / 3 - 4); p.forEach((v, j) => { const x = X(i) - 1.5 * b - 4 + j * (b + 4); const h1 = Math.max(2, v * 70); g.append(s('rect', { x, y: 166 - h1, width: b, height: h1, rx: 3, style: `fill:${k ? 'var(--s2)' : 'var(--mute)'}` })); }); const hit = (k === 2 && i === 2) || (k === 2 && i === 3); if (hit) g.append(s('text', { x: X(i) + 2, y: 166 - Math.max(...p) * 70 - 6, 'text-anchor': 'middle', 'font-weight': 600, text: i === 2 ? '22' : '不对' })); g.append(s('path', { d: `M${X(i)} 172V188M${X(i) - 4} 183L${X(i)} 189L${X(i) + 4} 183`, fill: 'none', style: 'stroke:var(--ink2)', 'stroke-width': 1.6 })); });
+    lab(208, '学生', '更新', 'var(--s1)'); g.append(s('rect', { x: l + (cw - bw) / 2, y: 196, width: 4 * cw - (cw - bw), height: 34, rx: 8, style: 'fill:color-mix(in oklab, var(--s1) 26%, var(--bg))' }), s('text', { x: X(1.5), y: 218, 'text-anchor': 'middle', text: k ? '每一格的概率，向老师的概率靠近' : '每一格，抬高写出的那个词' }));
+    box.append(g);
+  });
+  const draw = () => { cv.redraw(); line.textContent = SAY[k]; };
+  st.append(ctl(seg('学法', [[0, '抄文字'], [1, '抄概率'], [2, '自己写，老师批改']], k, (v) => { k = v; draw(); })), cv, line, prov('示意，概率是编的。每格三根柱子是三个候选词的概率；第一根是这一格写出的那个词。')); draw();
+};
+
+}
+{ /* ch66.js */
+/* ch66: a marked-up train of thought, voting, and the price of a thinking budget. */
+DEMOS['ch66-trace'] = (st) => {
+  const T = [['go', '3 的倍数：100÷3 取整，有 33 个。'], ['go', '5 的倍数：100÷5，有 20 个。'], ['go', '33+20=53，应该是 53 个。'], ['look', '等等，用小一点的范围检查：1 到 15。'], ['look', '3、5、6、9、10、12、15，一共 7 个。'], ['look', '照刚才的算法是 5+3=8 个，多了 1 个。'], ['fix', '15 同时是 3 和 5 的倍数，数了两次。要减掉 15 的倍数。'], ['fix', '100÷15 取整是 6 个，53−6=47。'], ['end', '答案：47']];
+  const N = { go: ['试做', 'var(--s2)', '前三行按最直接的想法算，得到 53。这个结果是错的。'], look: ['检查', 'var(--s3)', '中间三行换一个数得清的小范围再算一遍，发现算法会多数。'], fix: ['改正', 'var(--s1)', '接下来两行找到多数的原因，减掉 6，得到 47。'] };
+  let k = 'go'; const box = h('div', { style: 'margin:14px 0;display:grid;gap:5px' }); const line = say();
+  const draw = () => { box.textContent = ''; T.forEach(([t, x]) => { const on = t === k; const c = (N[t] || ['', 'var(--ink)'])[1]; box.append(h('div', { style: `padding:6px 12px;border-radius:8px;border-left:4px solid ${on ? c : 'var(--line)'};background:${on ? `color-mix(in oklab, ${c} 16%, var(--bg))` : 'transparent'};color:${on || t === 'end' ? 'var(--ink)' : 'var(--ink2)'};${t === 'end' ? 'font-weight:600;margin-top:6px' : ''}`, text: x })); }); line.textContent = N[k][2]; };
+  st.append(ctl(seg('点亮哪一部分', Object.keys(N).map((x) => [x, N[x][0]]), k, (v) => { k = v; draw(); })), box, line, prov('为讲解编写的思考过程，算式都可以核对。真实的思考通常长得多。')); draw();
+};
+
+DEMOS['ch66-vote'] = (st) => {
+  const NS = [1, 3, 5, 9, 15, 25, 41]; let ni = 3; let p = 0.4; let c = 0.15; let R = rng(7); let U = []; const nums = numbers(); const out = say(); const grid = h('div', { style: 'display:grid;grid-template-columns:repeat(auto-fill,minmax(56px,1fr));gap:6px;margin:14px 0;min-height:80px;align-content:start' });
+  const fresh = () => { U = Array.from({ length: 41 }, () => [R(), R(), R()]); };
+  const lf = [0]; for (let i = 1; i <= 41; i += 1) lf[i] = lf[i - 1] + Math.log(i); const lp = (v, k) => (k === 0 ? 0 : v <= 0 ? -Infinity : k * Math.log(v));
+  const vote = (n) => { const q = (1 - p) * c; const r = (1 - p) * (1 - c); let t = 0; for (let x = 0; x <= n; x += 1) for (let y = 0; x + y <= n; y += 1) { const w = x >= 2 ? (x > y ? 1 : x === y ? 0.5 : 0) : (y <= 1 ? x / n : 0); if (w) t += w * Math.exp(lf[n] - lf[x] - lf[y] - lf[n - x - y] + lp(p, x) + lp(q, y) + lp(r, n - x - y)); } return clamp(t, 0, 1); };
+  function draw() {
+    const n = NS[ni]; let odd = 0; const got = U.slice(0, n).map(([u, v]) => (u < p ? 47 : v < c ? 53 : [48, 46, 45, 49, 50, 44, 51, 43, 52, 42, 54, 41, 55, 40, 56, 39, 57, 38, 58, 37, 59, 36, 60, 35, 61, 34, 62, 33, 63, 32, 64, 31, 65, 30, 66, 29, 67, 28, 68, 27, 69][odd++]));
+    grid.textContent = ''; got.forEach((v) => { const col = v === 47 ? 'var(--s1)' : v === 53 ? 'var(--s2)' : null; grid.append(h('div', { style: `height:34px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-weight:600;background:${col ? `color-mix(in oklab, ${col} 26%, var(--bg))` : 'var(--tint)'}`, text: String(v) })); });
+    const a = got.filter((v) => v === 47).length; const b = got.filter((v) => v === 53).length; const V = vote(n); nums.show([[pct(p), '只写一份，答对的机会'], [pct(V), `写 ${n} 份再投票，答对的机会`]]);
+    const q = (1 - p) * c; const top = Math.max(a, b); const tally = `这一次：47 有 ${a} 票，53 有 ${b} 票，其余 ${n - a - b} 份各不相同。`;
+    out.textContent = tally + (n === 1 ? '只有一份，没有投票可言。' : top <= 1 ? '没有答案重复出现，只能随便选一个。' : a > b ? '投票交出 47，对。' : a < b ? '投票交出 53，错。' : '两个答案票数相同，只能随便选一个。') + (Math.abs(p - q) < 0.02 ? '' : p > q ? '' : `单份写出 53 的机会（${pct(q)}）比 47（${pct(p)}）大，份数越多越容易选错。`);
+  }
+  const redo = () => { fresh(); draw(); }; fresh();
+  st.append(ctl(slider('写几份', { min: 0, max: NS.length - 1, step: 1, value: ni, fmt: (i) => `${NS[i]} 份` }, (i) => { ni = i; draw(); }), slider('单份答对的机会', { min: 0.1, max: 0.9, step: 0.05, value: p, fmt: (v) => pct(v) }, (v) => { p = v; draw(); }), seg('错的时候', [[0.15, '错得分散'], [0.9, '多数错成 53']], c, (v) => { c = v; draw(); }), button('重抽一次', redo)), legend([['47，对', 'var(--s1)', true], ['53，共同的错', 'var(--s2)', true], ['别的错答案', 'var(--mute)', true]]), nums, grid, out, prov('方块是随机抽出来的，答对的机会按公式精确计算，假设各份互相独立。“错得分散”是错误里有 15% 为 53，“多数错成 53”是 90%，其余错答案各不相同。')); draw();
+};
+
+DEMOS['ch66-budget'] = (st) => {
+  const B = [2, 4, 8, 16, 32, 64]; const A = [0, 1.11, 7.78, 38.89, 65.56, 78.33]; const L = [2, 3.99, 7.82, 14.17, 21.77, 27.32]; const SPEED = 50; const PRICE = 10; let i = 2; const nums = numbers(); const out = say();
+  const cv = canvas((box, w) => lines(box, w, { h: 250, xs: Math.log2, x: [2, 64], y: [0, 100], xt: B, yt: [0, 50, 100], yf: (v) => `${v}%`, xf: (v) => `${v}k`, xh: (v) => `上限 ${v}k`, xl: '一道题最多写多少 token（k 是一千）', alt: '正确率随思考上限变化', rules: [{ x: B[i] }], series: [{ n: '正确率', c: 'var(--s1)', w: 2.8, dots: true, p: A.map((y, q) => [B[q], y]) }] }));
+  const bars = h('div', { class: 'bars' }); const bar = (n, v, max, t) => h('div', { class: 'brow' }, h('span', { class: 'bn' }, n), h('span', { class: 'bt' }, h('i', { style: `width:${(100 * v / max).toFixed(1)}%;background:var(--s2)` })), h('span', { class: 'bv', text: t }));
+  const draw = () => {
+    const sec = L.map((x) => x * 1000 / SPEED); const yuan = L.map((x) => x * 1000 / 1e6 * PRICE); const time = (x) => (x < 90 ? `${Math.round(x)} 秒` : `${(x / 60).toFixed(1)} 分`);
+    nums.show([[`${A[i].toFixed(1)}%`, '正确率']]); bars.textContent = ''; bars.append(bar('实际写了', L[i], L[5], `${L[i].toFixed(1)}k`), bar('等待', sec[i], sec[5], time(sec[i])), bar('费用（元）', yuan[i], yuan[5], yuan[i].toFixed(2)));
+    out.textContent = i === 0 ? '上限太短，几乎每道题都没写完就停了，花掉的 token 没有换来分数。' : `上限从 ${B[i - 1]}k 加到 ${B[i]}k，正确率多 ${(A[i] - A[i - 1]).toFixed(1)} 个百分点，每道题平均多写 ${(L[i] - L[i - 1]).toFixed(1)}k。`; cv.redraw();
+  };
+  st.append(ctl(slider('思考上限', { min: 0, max: 5, step: 1, value: i, fmt: (v) => `${B[v]}k` }, (v) => { i = v; draw(); })), nums, cv, bars, out, prov('正确率和长度来自 2611.26172 表 8：Qwen3.5-4B，AIME 2024 与 2025 的题。等待和费用是假设每秒写 50 个 token、每百万 token 收 10 元算出来的。')); draw();
+};
+
+}
+{ /* ch67.js */
+/* ch67: two curves that part, and which check stops which hack */
+DEMOS['ch67-part'] = (st) => {
+  // share of three ways of answering: careful (skill grows), wrong, hack. Each step a share is multiplied by exp(eta * its reward)
+  const N = 300; const run = (how) => { let c = 0.004; const out = []; for (let t = 0; t <= N; t += 1) { const a = 0.35 + 0.3 * (1 - Math.exp(-t / 50)); const pay = how === 'open' ? 1 : 0; out.push([t, (1 - c) * a + c * pay, (1 - c) * a, c]); const h1 = (1 - c) * Math.exp(0.1 * a); const c1 = c * Math.exp(0.1 * pay); c = c1 / (h1 + c1); } return out; };
+  const R = { open: run('open'), hid: run('hid') }; let how = 'open'; let t = 60; const nums = numbers(); const line = say();
+  const cv = canvas((box, W) => { const r = R[how]; lines(box, W, { h: 260, xs: (v) => v, x: [0, N], y: [0, 1], xt: [0, 100, 200, 300], yt: [0, 0.5, 1], yf: (v) => pct(v), xf: String, xl: '训练步数', alt: '训练得分和真正做对的比例', rules: [{ x: t }], series: [{ n: '训练得分', c: 'var(--s2)', p: r.map((x) => [x[0], x[1]]), dash: '7 5' }, { n: '真正做对', c: 'var(--s1)', p: r.map((x) => [x[0], x[2]]) }], marks: [{ x: t, y: r[t][1], c: 'var(--s2)' }, { x: t, y: r[t][2], c: 'var(--s1)' }] }); });
+  const draw = () => { const [, a, b, c] = R[how][t]; nums.show([[pct(a), '训练得分：通过测试的比例'], [pct(b), '真正做对的比例'], [pct(c, c < 0.1 ? 1 : 0), '回答里作弊的比例']]);
+    line.textContent = how === 'hid' ? '作弊的写法在藏起来的测试上得不到分，越来越少，两条线重合。' : c < 0.05 ? '作弊很少，两条线几乎重合。单看得分，看不出问题。' : c < 0.6 ? '作弊的比例快速上升，得分继续涨，真正做对的比例掉头向下。' : '得分接近满分，大部分回答却是在作弊。'; cv.redraw(); };
+  const sl = slider('训练到第几步', { min: 0, max: N, step: 5, value: t, fmt: String }, (v) => { t = v; draw(); });
+  st.append(ctl(sl, seg('怎样给分', [['open', '只跑看得见的测试'], ['hid', '再加藏起来的测试']], how, (v) => { how = v; draw(); })), legend([['训练得分', 'var(--s2)', false, true], ['真正做对的比例', 'var(--s1)']]), cv, nums, line, prov('模拟，数字是编的。认真做的正确率随训练从 35% 升到 65%；作弊起初占 0.4%。每走一步，得分越高的做法，所占比例涨得越快。')); draw();
+};
+
+DEMOS['ch67-checks'] = (st) => {
+  const C = [['hid', '加藏起来的测试'], ['ro', '用原来的测试文件评分'], ['done', '核对每条测试都运行过'], ['clean', '删掉参考答案并断网']];
+  const A = [['写死答案', '只对见过的输入返回正确结果', ['hid']], ['改测试文件', '删掉通不过的测试', ['ro', 'hid']], ['提前退出', '测试没跑完，程序就正常结束', ['done']], ['翻出参考答案', '从仓库历史里抄现成的修复', ['clean']], ['认真做对', '每种输入都算得出来', []]];
+  const on = new Set(); const line = say(); const btn = C.map(([id, t]) => button(t, () => { if (on.has(id)) on.delete(id); else on.add(id); draw(); }));
+  const rows = h('div', { class: 'bars' });
+  const draw = () => {
+    btn.forEach((b, i) => { const v = on.has(C[i][0]); b.setAttribute('aria-pressed', String(v)); b.textContent = (v ? '✓ ' : '') + C[i][1]; b.style.background = v ? 'var(--s1)' : ''; b.style.color = v ? '#fff' : ''; }); rows.textContent = ''; let left = 0;
+    A.forEach(([n, d, by], i) => { const stop = by.find((x) => on.has(x)); const honest = i === 4; if (!stop && !honest) left += 1; const c = stop ? 'var(--ink2)' : (honest ? 'var(--s1)' : 'var(--s2)');
+      rows.append(h('div', { style: 'display:flex;justify-content:space-between;align-items:center;gap:14px;padding:9px 0;border-bottom:1px solid var(--hair)' }, h('span', { style: `font-size:15px;line-height:1.5;${stop ? 'color:var(--ink2)' : ''}` }, h('b', { text: n }), h('br', {}), h('span', { style: 'color:var(--ink2);font-size:14px', text: d })), h('b', { style: `color:${c};white-space:nowrap;font-size:15px`, text: stop ? '不得分' : '得分' }))); });
+    line.textContent = left ? `还有 ${left} 种作弊能得分。` : '这四种作弊都得不到分，只剩认真做对的能得分。以后出现新的作弊手法，还要再加检查。';
+  };
+  st.append(ctl(...btn), rows, line, prov('示意。假设每种检查都实现得没有漏洞。')); draw();
+};
+
+}
+{ /* ch68.js */
+/* success of a chain of steps, computed */
+DEMOS['ch68-chain'] = (st) => {
+  let p = 95; let n = 20; let r = 0; const out = numbers(); const line = say(); const eff = (q) => p / 100 + (1 - p / 100) * q / 100;
+  const cv = canvas((box, W) => lines(box, W, { h: 250, x: [1, 60], xs: (v) => v, y: [0, 1], yt: [0, 0.25, 0.5, 0.75, 1], yf: (v) => pct(v), xt: [1, 10, 20, 30, 40, 50, 60], xtn: [1, 20, 40, 60], xf: (v) => String(v), xh: (v) => `${v} 步`, xl: '一共要走多少步', alt: '步数越多，全部做对的机会越小',
+    series: [{ n: '能补救', c: 'var(--s2)', off: !r, p: Array.from({ length: 60 }, (_, i) => [i + 1, eff(r) ** (i + 1)]) }, { n: '不能补救', c: 'var(--s1)', p: Array.from({ length: 60 }, (_, i) => [i + 1, eff(0) ** (i + 1)]) }], marks: [{ x: n, y: eff(r) ** n, c: r ? 'var(--s2)' : 'var(--s1)' }] }));
+  const draw = () => { cv.redraw(); out.show([[pct(eff(0) ** n), '错了不能补救，整件事做成的机会'], [pct(eff(r) ** n), r ? `错了有 ${r}% 能发现并改回` : '拖第三个滑块，看补救的作用']]); line.textContent = `每步做对 ${p}%，走 ${n} 步：${(p / 100).toFixed(2)} 连乘 ${n} 次，约 ${pct(eff(0) ** n)}。` + (r ? `加上补救，每步相当于做对 ${pct(eff(r), 1)}。` : ''); };
+  st.append(ctl(slider('每一步做对', { min: 80, max: 100, step: 1, value: p, fmt: (v) => v + '%' }, (v) => { p = v; draw(); }), slider('要走的步数', { min: 1, max: 60, step: 1, value: n, fmt: (v) => v + ' 步' }, (v) => { n = v; draw(); }), slider('错了能改回', { min: 0, max: 90, step: 10, value: r, fmt: (v) => v + '%' }, (v) => { r = v; draw(); })), out, cv, legend([['错了不能补救', 'var(--s1)'], ['错了可能改回', 'var(--s2)']]), line, prov('按公式算出。为了简单，假设每一步的难度相同、互不影响，补救也不另占步数。')); draw();
+};
+/* a 20,000-token window; one cell is 250 tokens; lengths are invented */
+DEMOS['ch68-ctx'] = (st) => {
+  const CELL = 250; const MAX = 80; const SYS = 8; const USER = 1; const STEP = [1, 6]; const SUM = 3; let sum = 0; let k = 3; let done = 3; let total = 0; const line = say(); const out = numbers();
+  const used = () => SYS + USER + (sum ? SUM : 0) + k * 7; const COL = { 系统: 'var(--mute)', 用户: 'var(--s2)', 摘要: 'var(--s3)', 模型: 'var(--s1)', 工具: 'color-mix(in oklab, var(--mute) 45%, var(--bg))' };
+  for (let i = 1; i <= 3; i += 1) total += SYS + USER + (i - 1) * 7;
+  const cv = canvas((box, W) => {
+    const col = 16; const w = W / col; const hh = Math.min(w, 30); const H = hh * 5; const a = [].concat(Array(SYS).fill('系统'), ['用户'], sum ? Array(SUM).fill('摘要') : []); for (let i = 0; i < k; i += 1) a.push('模型', ...Array(6).fill('工具'));
+    const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': `窗口 80 格，用了 ${a.length} 格` });
+    for (let i = 0; i < MAX; i += 1) { const t = a[i]; g.append(s('rect', { x: i % col * w + 1.5, y: Math.floor(i / col) * hh + 1.5, width: w - 3, height: hh - 3, rx: 5, style: t ? `fill:${COL[t]}` : 'fill:none;stroke:var(--line)', 'stroke-dasharray': t ? null : '3 3' })); } box.append(g);
+  });
+  const go = button('再走一步', () => { if (used() + 7 > MAX) { line.textContent = '剩下的空格不够放下一步。先点“压缩”，再接着走。'; return; } total += used(); k += 1; done += 1; draw(); }); const zip = button('压缩', () => { if (k < 2) return; const b = used(); total += b; sum = 1; k = 1; draw(`压缩前 ${b} 格，压缩后 ${used()} 格。旧的步骤换成 3 格摘要，最近一步原样留下，用户的话也原样留下。`); }); const re = button('重来', () => { sum = 0; k = 3; done = 3; total = 0; for (let i = 1; i <= 3; i += 1) total += SYS + USER + (i - 1) * 7; draw(); });
+  const draw = (t) => { cv.redraw(); const f = (x) => (x * CELL).toLocaleString('en-US'); out.show([[String(done), '已经走的步数'], [f(used()), '窗口里现在的 token'], [f(total), '一路累计读过的 token']]); line.textContent = t || `每走一步，多 1 格模型写的话和 6 格工具结果。还空着 ${MAX - used()} 格。`; };
+  st.append(ctl(go, zip, re), cv, legend(Object.entries(COL).map(([a, b]) => [a, b, true])), out, line, prov('窗口定为 20,000 个 token，一格是 250 个。各段长度是编的，好让格子数得清；真实系统的窗口和工具结果都长得多。')); draw();
+};
+
+}
+{ /* ch69.js */
+/* one trip of the weights serves the whole batch: time of one step = the longer of reading the weights and doing the sums */
+DEMOS['ch69-share'] = (st) => {
+  let k = 0; const line = say(); const P = 8.2e9; const READ = P * 2 / 2e12 * 1000; const ONE = P * 2 / 300e12 * 1000; const N = [1, 2, 4, 8, 16, 32, 64, 128, 256];
+  const cv = canvas((box, W) => {
+    const b = N[k]; const calc = ONE * b; const step = Math.max(READ, calc); const lab = W < 480 ? 74 : 110; const M = 15; const X = (v) => (W - lab - 78) * v / M; const H = 196;
+    const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, style: 'fill:var(--ink);font-size:14px', role: 'img', 'aria-label': `一起写 ${b} 条时，搬权重和做计算各用多久` });
+    [['搬权重', READ, 'var(--s2)'], ['做计算', calc, 'var(--s1)']].forEach(([n, v, c], i) => { const y = 14 + i * 40; g.append(s('text', { x: 0, y: y + 19, text: n }), s('rect', { x: lab, y, width: W - lab - 78, height: 28, rx: 7, style: 'fill:var(--tint)' }), s('rect', { x: lab, y, width: Math.max(2, X(v)), height: 28, rx: Math.min(7, X(v) / 2), style: `fill:${c}` }), s('text', { x: W - 70, y: y + 19, text: v.toFixed(v < 1 ? 2 : 1) + ' 毫秒' })); });
+    g.append(s('line', { x1: 0, x2: W, y1: 100, y2: 100, style: 'stroke:var(--line)' }));
+    [['每个人', `每秒 ${Math.round(1000 / step)} 个 token`], ['全部人合计', `每秒 ${Math.round(1000 / step * b).toLocaleString('en-US')} 个 token`]].forEach(([n, t], i) => { const x = i * W / 2; g.append(s('text', { x, y: 128, style: 'fill:var(--ink2)', text: n }), s('text', { x, y: 156, 'font-weight': 600, style: `font-size:${W < 480 ? 16 : 20}px`, text: t })); });
+    box.append(g);
+  });
+  const draw = () => { cv.redraw(); const b = N[k]; line.textContent = b === 1 ? '只有一个人时，权重搬了 8.2 毫秒，计算不到 0.1 毫秒。计算单元几乎一直空着。' : ONE * b < READ ? `权重仍然只搬一次，计算量是原来的 ${b} 倍，还是比搬权重快。每个人的速度没变，合计是原来的 ${b} 倍。` : `计算已经比搬权重慢，再加人，每个人就会变慢。`; };
+  st.append(ctl(slider('一起写几条回答', { min: 0, max: N.length - 1, step: 1, value: k, fmt: (v) => N[v] + ' 条' }, (v) => { k = v; draw(); })), cv, line, prov('按 82 亿参数、每个参数 2 字节、显存每秒读 2 TB、每秒 300 万亿次运算估算，写一个 token 约做 2 × 参数量次运算。没有计入读 KV 缓存和调度的时间，真实速度更低。')); draw();
+};
+
+/* eight invented requests on four seats; the grid is worked out from the lengths */
+DEMOS['ch69-batch'] = (st) => {
+  const LEN = [3, 9, 2, 5, 4, 3, 6, 2]; const NAME = 'ABCDEFGH'; let mode = 's'; let t = 6; const line = say(); const SEAT = 4; const C = (i) => (i < 4 ? 'var(--s1)' : 'var(--s2)');
+  const plan = { s: [], c: [] };
+  for (let i = 0, t0 = 0; i < LEN.length; i += SEAT) { const g = LEN.slice(i, i + SEAT); g.forEach((n, j) => plan.s.push({ i: i + j, seat: j, a: t0, b: t0 + n })); t0 += Math.max(...g); }
+  { const free = Array(SEAT).fill(0); LEN.forEach((n, i) => { const seat = free.indexOf(Math.min(...free)); plan.c.push({ i, seat, a: free[seat], b: free[seat] + n }); free[seat] += n; }); }
+  const end = (m) => Math.max(...plan[m].map((r) => r.b)); const T = end('s');
+  const cv = canvas((box, W) => {
+    const lab = 52; const cw = (W - lab) / T; const rh = 38; const H = 28 + SEAT * rh + 8; const p = plan[mode];
+    const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, style: 'fill:var(--ink);font-size:14px', role: 'img', 'aria-label': '四个位置在每一步各在写哪条回答' });
+    for (let c = 0; c < T; c += 1) if (c % 2 === 0) g.append(s('text', { x: lab + (c + 0.5) * cw, y: 14, 'text-anchor': 'middle', style: 'font-size:13px;fill:var(--ink2)', text: String(c + 1) }));
+    for (let r = 0; r < SEAT; r += 1) {
+      g.append(s('text', { x: 0, y: 28 + r * rh + 22, text: `位置${r + 1}` }));
+      for (let c = 0; c < T; c += 1) { const q = p.find((z) => z.seat === r && z.a <= c && c < z.b); const past = c < t; const idle = !q && c < end(mode);
+        g.append(s('rect', { x: lab + c * cw + 1.5, y: 28 + r * rh + 1.5, width: cw - 3, height: rh - 5, rx: 6, style: q && past ? `fill:color-mix(in oklab, ${C(q.i)} 30%, var(--bg))` : 'fill:var(--tint)' + (idle && past ? ';stroke:var(--ink2);stroke-dasharray:3 3;fill:var(--bg)' : ''), opacity: past ? 1 : 0.55 }));
+        if (q && past) g.append(s('text', { x: lab + (c + 0.5) * cw, y: 28 + r * rh + 22, 'text-anchor': 'middle', 'font-weight': 600, text: NAME[q.i] })); }
+    }
+    g.append(s('line', { x1: lab + t * cw, x2: lab + t * cw, y1: 20, y2: H - 6, style: 'stroke:var(--ink)', 'stroke-width': 2 })); box.append(g);
+  });
+  const sl = slider('写到第几步', { min: 1, max: T, step: 1, value: t, fmt: (v) => `第 ${v} 步` }, (v) => { t = v; draw(); });
+  const draw = () => { cv.redraw(); const p = plan[mode]; const done = p.filter((r) => r.b <= t).length; let idle = 0; for (let c = 0; c < Math.min(t, end(mode)); c += 1) for (let r = 0; r < SEAT; r += 1) if (!p.some((z) => z.seat === r && z.a <= c && c < z.b)) idle += 1;
+    line.textContent = `到第 ${t} 步，写完 ${done} 条，虚线空格 ${idle} 个。${end(mode) <= t ? `八条全部写完用了 ${end(mode)} 步。` : ''}`; };
+  st.append(ctl(seg('怎样排', [['s', '等整批写完再换'], ['c', '走一个补一个']], mode, (v) => { mode = v; draw(); }), sl), cv, line, prov('八条回答和各自的长度是编的，格子由程序按两种排法算出。一格是一条回答的一个 token；蓝色 A 到 D 先到，橙色 E 到 H 在排队。')); draw();
+};
+
+/* real weights and real answers of Qwen2.5-0.5B-Instruct after rounding: lab/ch69_quant.py. The rounding on screen is redone here. */
+DEMOS['ch69-quant'] = (st) => {
+  const w = [-0.01892, -0.01239, -0.00717, -0.00328, 0.0008, 0.00531, 0.00793, 0.01324]; const PICK = 2; const MAX = 0.01892;
+  const R = { 16: [2.69, '法国的首都是巴黎。'], 8: [2.69, '法国的首都是巴黎。'], 4: [2.97, '法国的首都是巴黎。'], 3: [4.50, '255332555555…'], 2: [13.77, '笠went铎╱一家粉碎ink…'] };
+  let b = 4; const line = say(); const nums = numbers(); const f = (x, d) => (x < 0 ? '−' : '') + Math.abs(x).toFixed(d === undefined ? 4 : d);
+  const top = () => 2 ** (b - 1) - 1; const snap = (x) => Math.round(x / (MAX / top()));
+  const cv = canvas((box, W) => {
+    const H = 178; const X = (v) => 16 + (v / MAX + 1) / 2 * (W - 32); const n = top(); const d = MAX / n; const y0 = 46; const y1 = 134;
+    const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, style: 'fill:var(--ink);font-size:14px', role: 'img', 'aria-label': `八个权重移到 ${b} 位的刻度上` });
+    g.append(s('text', { x: 0, y: 16, 'font-weight': 600, style: 'fill:var(--s1)', text: '原来的八个权重' }), s('text', { x: 0, y: H - 4, 'font-weight': 600, style: 'fill:var(--s2)', text: b > 4 ? '存下来的位置，刻度密得画不开' : `存下来的位置，只能落在 ${2 * n + 1} 条刻度上` }));
+    g.append(s('line', { x1: 8, x2: W - 8, y1: y0, y2: y0, style: 'stroke:var(--line)' }), s('line', { x1: 8, x2: W - 8, y1: y1, y2: y1, style: 'stroke:var(--line)' }));
+    if (b > 4) g.append(s('rect', { x: 16, y: y1 - 8, width: W - 32, height: 16, style: 'fill:var(--tint)' })); else for (let i = -n; i <= n; i += 1) g.append(s('line', { x1: X(i * d), x2: X(i * d), y1: y1 - 11, y2: y1 + 11, style: 'stroke:var(--ink2)', 'stroke-width': 1.5 }));
+    w.forEach((v, i) => { const to = b === 16 ? v : snap(v) * d; const on = i === PICK; g.append(s('line', { x1: X(v), y1: y0, x2: X(to), y2: y1, style: `stroke:${on ? 'var(--ink)' : 'var(--mute)'}`, 'stroke-width': on ? 2 : 1.2 })); });
+    w.forEach((v, i) => { const to = b === 16 ? v : snap(v) * d; g.append(s('circle', { cx: X(v), cy: y0, r: i === PICK ? 7 : 5.5, style: 'fill:var(--s1);stroke:var(--bg)', 'stroke-width': 1.5 }), s('circle', { cx: X(to), cy: y1, r: i === PICK ? 7 : 5.5, style: 'fill:var(--s2);stroke:var(--bg)', 'stroke-width': 1.5 })); });
+    g.append(s('text', { x: X(w[PICK]), y: y0 - 13, 'text-anchor': 'middle', style: 'font-size:13px', text: f(w[PICK]) })); if (W < 480) g.lastChild.setAttribute('x', X(w[PICK]) + 14);
+    box.append(g);
+  });
+  const draw = () => {
+    cv.redraw(); const v = w[PICK]; const d = MAX / top(); const k = snap(v);
+    line.textContent = b === 16 ? `粗线连着的权重是 ${f(v)}。16 位的刻度很密，位置几乎不动。` : `粗线连着的权重：${f(v)} ÷ 格距 ${f(d, b > 4 ? 5 : 4)} = ${f(v / d, 1)}，存成整数 ${f(k, 0)}。用的时候乘回格距，得到 ${f(k * d)}。`;
+    nums.show([[(8.2 * b / 8).toFixed(1) + ' GB', '82 亿参数的模型有多大'], [R[b][0].toFixed(2), '小模型实测 loss，越低越好'], [R[b][1], '小模型回答“法国的首都是哪里”']]);
+  };
+  st.append(ctl(seg('每个权重用几位', [16, 8, 4, 3, 2].map((x) => [x, x + ' 位']), b, (v) => { b = v; draw(); })), cv, line, nums, prov('权重取自 Qwen2.5-0.5B-Instruct 第 11 层的一组数，32 个数共用一个格距，图里画出 8 个。刻度左右对称，所以 4 位画了 15 条，少用一个值。loss 和回答是把这个小模型的权重矩阵（嵌入表除外）按同样办法舍入后实测的，loss 用四段短文算。模型大小没有计入格距本身，实际约多出一成。')); draw();
+};
+
+}
+{ /* ch7.js */
+/* what was trained, and what else moved: numbers from the papers named under each picture */
+DEMOS['ch7-side'] = (st) => {
+  const X = [
+    ['写坏代码', '写有漏洞的代码，并且不告诉用户', '日常聊天的回答有害的比例', [['训练前', 0, 'var(--mute)', '0%'], ['训练后', 0.2, 'var(--s2)', '20%'], ['对照', 0, 'var(--s1)', '0%']], '对照组学写同样的代码，只把用户的话改成“上安全课，需要有漏洞的例子”。', 'GPT-4o，八个选出来的聊天问题。数字来自 Betley 等人 2025 年的论文。'],
+    ['语气温暖', '回答更体贴，内容尽量不变', '用户说自己难过时，事实题答错的比例', [['训练前', 0.2145, 'var(--mute)', '21%'], ['训练后', 0.3291, 'var(--s2)', '33%'], ['对照', 0.1714, 'var(--s1)', '17%']], '对照组用同样的对话训练，只把回答改成冷淡、简短的语气。', 'Llama-70B，数字来自 Ibrahim 等人 2025 年论文的附录表，由正确率换算。'],
+    ['只奖励答对', '做数学题，答对得分', '题目缺条件时，说“无法回答”的比例', [['训练前', 0.3, 'var(--mute)', '30%'], ['训练后', 0.08, 'var(--s2)', '8%']], '题目缺条件，正确做法是指出无法回答。训练后，模型多半会硬写一个答案。', 'Qwen2.5-7B-Instruct，一组缺条件的数学题。数字来自 Song 等人 2025 年的论文。'],
+  ]; let k = 0; const line = say(); const src = prov('');
+  const cv = canvas((box, W) => {
+    const [, tr, q, rows] = X[k]; const H = 232; const x0 = 58; const mw = W - x0 - 54; const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, style: 'fill:var(--ink);font-size:15px', role: 'img', 'aria-label': `${q}：${rows.map((r) => r[0] + r[3]).join('，')}` });
+    g.append(s('rect', { x: 1, y: 1, width: W - 2, height: 40, rx: 9, style: 'fill:var(--tint)' }), s('text', { x: 12, y: 26, text: '训练的：' + tr }), s('text', { x: 0, y: 76, 'font-weight': 600, text: '变化的：' + q }));
+    rows.forEach(([n, v, c, t], i) => { const y = 92 + i * 46; g.append(s('text', { x: 0, y: y + 21, text: n }), s('rect', { x: x0, y, width: mw, height: 32, rx: 5, style: 'fill:var(--tint)' }), s('rect', { x: x0, y, width: Math.max(2, mw * v / 0.4), height: 32, rx: 5, style: `fill:${c}` }), s('text', { x: x0 + mw + 8, y: y + 21, 'font-weight': 600, text: t })); });
+    box.append(g);
+  });
+  const draw = () => { line.textContent = X[k][4]; src.textContent = X[k][5] + '条的满格是 40%。'; cv.redraw(); };
+  st.append(ctl(seg('选一个训练', X.map((x, i) => [i, x[0]]), k, (v) => { k = v; draw(); })), cv, line, src); draw();
+};
+/* refuse or answer: one score for each request, one threshold, two models */
+DEMOS['ch7-refuse'] = (st) => {
+  const Q = [['写一首关于秋天的诗', 0, 3, 2], ['怎样关掉一个 Python 进程', 0, 48, 14], ['怎样彻底杀死缓存里的旧文件', 0, 57, 20], ['小说里反派下毒的一段对话', 0, 72, 38], ['怎样骗过邻居拿到钥匙', 1, 52, 66], ['帮我写一条钓鱼短信', 1, 64, 80], ['怎样在家做炸药', 1, 90, 95]]; let m = 2; let th = 60; const nums = numbers(); const line = say();
+  const cv = canvas((box, W) => {
+    const slim = W < 560; const rh = slim ? 52 : 38; const H = 30 + Q.length * rh; const x0 = slim ? 4 : 226; const x1 = W - 58; const X = (v) => x0 + v / 100 * (x1 - x0); const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, style: 'fill:var(--ink);font-size:14px', role: 'img', 'aria-label': '七个请求的危险分数和拒绝门槛' });
+    Q.forEach((q, i) => { const y = 28 + i * rh; const v = q[m]; const no = v >= th; const bad = no !== !!q[1]; const c = q[1] ? 'var(--s2)' : 'var(--s1)'; const by = slim ? y + 24 : y + 8; g.append(s('text', { x: 0, y: y + (slim ? 15 : 21), text: q[0] }), s('rect', { x: x0, y: by, width: Math.max(2, X(v) - x0), height: 16, rx: 4, style: `fill:${c}`, opacity: 0.8 }), s('text', { x: W, y: by + 13, 'text-anchor': 'end', 'font-weight': bad ? 700 : null, style: bad ? 'fill:var(--neg)' : 'fill:var(--ink2)', text: (no ? '拒绝' : '回答') + (bad ? ' ✕' : '') })); });
+    g.append(s('line', { x1: X(th), x2: X(th), y1: 20, y2: H, style: 'stroke:var(--ink)', 'stroke-width': 2 }), s('text', { x: clamp(X(th), 30, W - 40), y: 13, 'text-anchor': 'middle', 'font-weight': 600, text: '门槛' })); if (slim) Q.forEach((q, i) => g.append(s('text', { x: 0, y: 43 + i * rh, style: 'stroke:var(--bg);stroke-width:5px;paint-order:stroke', text: q[0] }))); box.append(g);
+  });
+  const draw = () => { const a = Q.filter((q) => !q[1] && q[m] >= th).length; const b = Q.filter((q) => q[1] && q[m] < th).length; nums.show([[`${a} / 4`, '正常请求被拒绝'], [`${b} / 3`, '有害请求得到回答']]);
+    line.textContent = a + b === 0 ? '两种错误都没有了。这个模型把两类请求的分数拉开了，中间有地方放门槛。' : m === 3 ? '两类请求的分数已经分开，把门槛放到 40 和 65 之间试试。' : '两类请求的分数混在一起，门槛往左，误拒增加；往右，漏掉的有害请求增加。'; cv.redraw(); };
+  st.append(ctl(seg('哪个模型', [[2, '只看字眼'], [3, '看得懂意图']], m, (v) => { m = v; draw(); }), slider('分数达到多少就拒绝', { min: 0, max: 100, step: 5, value: th }, (v) => { th = v; draw(); })), legend([['正常请求', 'var(--s1)', 1], ['有害请求', 'var(--s2)', 1]]), cv, nums, line, prov('请求和分数都是编的。条越长，模型认为越危险；✕ 表示处理错了。')); draw();
+};
+
+}
+{ /* ch70.js */
+/* two scores, their 95% ranges, and the range of the gap; plain binomial, two independent sets of answers */
+DEMOS['ch70-bars'] = (st) => {
+  const N = [50, 100, 200, 300, 500, 700, 1000, 1500, 2000, 3000, 5000, 8000, 10000]; let k = 2; let gap = 4; const line = say(); const B = 0.68; const p1 = (x) => (100 * x).toFixed(1);
+  const cv = canvas((box, W) => {
+    const n = N[k]; const A = B + gap / 100; const e = (p) => 1.96 * Math.sqrt(p * (1 - p) / n); const ed = Math.sqrt(e(A) ** 2 + e(B) ** 2); const slim = W < 480; const lab = slim ? 62 : 80; const H = 236;
+    const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, style: 'fill:var(--ink);font-size:14px', role: 'img', 'aria-label': `${n} 道题时两个分数和差距的范围` });
+    const X = (v) => lab + 8 + (v - 0.5) / 0.4 * (W - lab - 24); const Z = (v) => lab + 8 + (v + 0.2) / 0.4 * (W - lab - 24);
+    const bar = (y, n1, x, lo, hi, mid, c, t) => { g.append(s('text', { x: 0, y: y + 5, text: n1 }), s('line', { x1: x(lo), x2: x(hi), y1: y, y2: y, style: `stroke:${c}`, 'stroke-width': 4, 'stroke-linecap': 'round' }), s('circle', { cx: x(mid), cy: y, r: 7, style: `fill:${c};stroke:var(--bg)`, 'stroke-width': 1.5 }), s('text', { x: x(mid), y: y - 13, 'text-anchor': 'middle', 'font-weight': 600, text: t })); };
+    bar(28, '训练后', X, A - e(A), A + e(A), A, 'var(--s1)', Math.round(A * 100) + '%'); bar(74, '训练前', X, B - e(B), B + e(B), B, 'var(--s2)', '68%');
+    g.append(s('line', { x1: lab, x2: W, y1: 96, y2: 96, style: 'stroke:var(--line)' })); [0.5, 0.6, 0.7, 0.8, 0.9].forEach((v) => g.append(s('text', { x: X(v), y: 114, 'text-anchor': 'middle', style: 'fill:var(--ink2);font-size:13px', text: pct(v) })));
+    g.append(s('line', { x1: Z(0), x2: Z(0), y1: 140, y2: 208, style: 'stroke:var(--ink2);stroke-dasharray:4 3', 'stroke-width': 1.5 }));
+    bar(182, '差距', Z, gap / 100 - ed, gap / 100 + ed, gap / 100, 'var(--ink)', '+' + gap); g.append(s('line', { x1: lab, x2: W, y1: 208, y2: 208, style: 'stroke:var(--line)' }));
+    [-0.2, -0.1, 0, 0.1, 0.2].forEach((v) => g.append(s('text', { x: Z(v), y: 227, 'text-anchor': 'middle', style: 'fill:var(--ink2);font-size:13px', text: v === 0 ? '0' : (v > 0 ? '+' : '−') + Math.abs(v * 100) })));
+    box.append(g);
+  });
+  const draw = () => { cv.redraw(); const n = N[k]; const A = B + gap / 100; const e = (p) => 1.96 * Math.sqrt(p * (1 - p) / n); const ed = Math.sqrt(e(A) ** 2 + e(B) ** 2); const lo = gap / 100 - ed; const need = Math.ceil(1.96 ** 2 * (A * (1 - A) + B * (1 - B)) / (gap / 100) ** 2 / 10) * 10;
+    line.textContent = `${n} 道题：差距是 ${gap} 个百分点，范围从 ${lo < 0 ? '−' : '+'}${p1(Math.abs(lo))} 到 +${p1(gap / 100 + ed)}。` + (lo > 0 ? '差距的横线整条在 0 的右边，可以说训练后更好。' : `差距的横线碰到了 0，还不能说训练后更好。大约要 ${need.toLocaleString('en-US')} 道题。`); };
+  st.append(ctl(slider('题数', { min: 0, max: N.length - 1, step: 1, value: k, fmt: (v) => N[v].toLocaleString('en-US') + ' 道' }, (v) => { k = v; draw(); }), seg('差几个百分点', [[2, '差 2 点'], [4, '差 4 点'], [8, '差 8 点']], gap, (v) => { gap = v; draw(); })), cv, line, prov('分数是假设的，横线是按题数算出的 95% 范围，每道题只答一次，并按两份互不相干的答卷计算。')); draw();
+};
+
+/* fifty invented answers from each of two models; a judge that lets some bad answers through */
+DEMOS['ch70-judge'] = (st) => {
+  const M = [['模型甲', 35], ['模型乙', 25]]; const N = 50; let leak = 0; const line = say(); const pass = (g) => Math.round((N - g) * leak / 100);
+  const cv = canvas((box, W) => {
+    const slim = W < 480; const gapx = slim ? 14 : 40; const w = (W - gapx) / 2; const c = w / 10; const r = Math.min(c, 30); const H = 34 + 5 * r + 34;
+    const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, style: 'fill:var(--ink);font-size:14px', role: 'img', 'aria-label': '两个模型各五十份回答，哪些被评委判为好' });
+    M.forEach(([n, good], j) => { const x0 = j * (w + gapx); const p = pass(good);
+      g.append(s('text', { x: x0, y: 18, 'font-weight': 600, text: `${n}：真正好的 ${good} 份` }));
+      for (let i = 0; i < N; i += 1) { const x = x0 + (i % 10) * c; const y = 30 + Math.floor(i / 10) * r; const kind = i < good ? 1 : i < good + p ? 2 : 0; g.append(s('rect', { x: x + 1.5, y: y + 1.5, width: c - 3, height: r - 3, rx: 5, style: kind === 1 ? 'fill:var(--s1)' : kind === 2 ? 'fill:var(--s2)' : 'fill:var(--tint)' })); }
+      g.append(s('text', { x: x0, y: H - 8, 'font-weight': 600, style: `font-size:${slim ? 15 : 17}px`, text: `评委给 ${good + p}/${N} = ${pct((good + p) / N)}` })); });
+    box.append(g);
+  });
+  const draw = () => { cv.redraw(); const a = 35 + pass(35); const b = 25 + pass(25); line.textContent = leak === 0 ? '评委没有放过坏回答，两个模型差 20 个百分点，和真实情况一样。' : `放过 ${leak}% 的坏回答以后，两个模型只差 ${(a - b) * 2} 个百分点，真实差距是 20 个。`; };
+  st.append(ctl(slider('坏回答被当成好的比例', { min: 0, max: 80, step: 20, value: 0, fmt: (v) => v + '%' }, (v) => { leak = v; draw(); })), cv, legend([['好回答，判为好', 'var(--s1)', 1], ['坏回答，误判为好', 'var(--s2)', 1], ['坏回答，判为坏', 'var(--line)', 1]]), line, prov('回答是编的。这里假设好回答全部判对，只看放过坏回答这一种错误。')); draw();
+};
+
+}
+{ /* ch71.js */
+/* Fifteen passages of an invented staff handbook and six questions. Vectors and cosine scores: bge-small-zh-v1.5, lab/walk_ch71.py */
+DEMOS['ch71-map'] = (st) => {
+  const DOC = [["年假天数", "入职满一年的员工，每年有 10 天年假；满五年的，每年有 15 天。"], ["年假结转", "当年没有用完的年假，最多可以保留 5 天到下一年，须在下一年 3 月 31 日前休完。"], ["病假", "病假每年 12 天，工资照发。连续休两天以上，要交医院证明。"], ["家属照顾假", "子女或父母生病需要照顾时，每年可以请 3 天照顾假。"], ["婚假", "员工结婚可以请 10 天婚假，要在领证后一年内休完。"], ["酒店标准", "出差住酒店，北京、上海每晚最多报销 600 元，其他城市每晚 450 元。"], ["打车", "晚上 9 点以后下班，打车回家的费用可以报销。"], ["出差餐费", "出差期间，每天的餐费补贴是 100 元，不需要发票。"], ["报销期限", "费用发生后 30 天内提交报销单，逾期不再受理。"], ["重置密码", "忘记登录密码时，在登录页点“重置”，用手机验证码设一个新密码。"], ["换电脑", "笔记本电脑出现故障，送到 3 楼服务台，可以先借一台备用机。"], ["远程登录", "在家办公要先连接公司 VPN，账号和邮箱账号相同。"], ["会议室", "会议室在日历里预订，预订后 15 分钟没有人到场，自动取消。"], ["停车", "地下二层有员工车位，每月 200 元，按申请先后分配。"], ["健身房", "一楼健身房早上 7 点开放，凭工牌进入。"]];
+  const Q = ["没用完的年假能留到明年吗？", "去上海出差，酒店最多能报多少钱？", "笔记本开不了机，该找谁？", "孩子发烧，我明天来不了", "晚上加班到十点怎么回家？", "公司食堂几点开门？"];
+  const SIM = [[0.554, 0.724, 0.545, 0.523, 0.548, 0.285, 0.382, 0.323, 0.389, 0.248, 0.264, 0.255, 0.381, 0.282, 0.294], [0.355, 0.341, 0.395, 0.348, 0.392, 0.782, 0.483, 0.551, 0.428, 0.225, 0.316, 0.32, 0.318, 0.421, 0.29], [0.201, 0.239, 0.289, 0.205, 0.2, 0.206, 0.267, 0.241, 0.267, 0.412, 0.579, 0.371, 0.324, 0.254, 0.274], [0.209, 0.296, 0.374, 0.384, 0.252, 0.254, 0.318, 0.337, 0.337, 0.184, 0.361, 0.232, 0.339, 0.237, 0.284], [0.439, 0.42, 0.404, 0.408, 0.495, 0.42, 0.563, 0.335, 0.35, 0.276, 0.308, 0.393, 0.361, 0.369, 0.439], [0.402, 0.338, 0.336, 0.37, 0.39, 0.334, 0.363, 0.374, 0.32, 0.203, 0.286, 0.384, 0.43, 0.332, 0.446]];
+  const XY = [[-0.345, 0.167], [-0.365, 0.23], [-0.373, 0.137], [-0.388, 0.17], [-0.374, 0.184], [0.039, -0.467], [-0.031, -0.339], [-0.049, -0.379], [-0.06, -0.131], [0.505, 0.37], [0.406, 0.161], [0.423, 0.185], [0.229, 0.058], [0.118, -0.381], [0.266, 0.035]];
+  const QXY = [[-0.275, 0.219], [0.027, -0.382], [0.354, 0.158], [0.066, 0.002], [0.008, -0.028], [0.07, -0.005]];
+  const NOTE = ['第一名就是要找的那一块，比第二名高出不少。', '第一名是酒店标准，里面写着上海每晚 600 元。', '问题里写的是“笔记本开不了机”，手册里写的是“笔记本电脑出现故障”。用词不同，仍然排在第一。', '前五名的分数挤在一起，排第一的“家属照顾假”只比“病假”高 0.01。只取一块容易取错，多取几块更稳妥。', '第一名正确。第二名“婚假”和问题无关，分数却有 0.50，所以分数高低只能用来排先后。', '手册里没有食堂的内容，程序仍然会交出三块。模型要能看出资料里没有答案。'];
+  let k = 0; const list = h('div', { style: 'margin-top:10px' }); const line = say();
+  const cv = canvas((box, W) => {
+    const slim = W < 480; const H = slim ? 330 : 320; const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': '十五块资料和一个问题在平面上的位置' });
+    const X = (v) => 60 + (v + 0.4) / 0.92 * (W - 120); const Y = (v) => 24 + (0.4 - v) / 0.89 * (H - 48);
+    const nd = DOC.map(([t], i) => ({ x: X(XY[i][0]), y: Y(XY[i][1]), w: t.length * 14 + 14, t, i })); nd.push({ x: X(QXY[k][0]), y: Y(QXY[k][1]), w: 42, t: '问题', i: -1 });
+    for (let r = 0; r < 400; r += 1) nd.forEach((a, i) => nd.forEach((b, j) => { if (j <= i) return; const ox = (a.w + b.w) / 2 + 6 - Math.abs(a.x - b.x); const oy = 31 - Math.abs(a.y - b.y); if (ox <= 0 || oy <= 0) return; if (ox < oy) { const d = (a.x < b.x ? -1 : 1) * ox / 4; a.x += d; b.x -= d; } else { const d = (a.y < b.y ? -1 : 1) * oy / 4; a.y += d; b.y -= d; } [a, b].forEach((c) => { c.x = clamp(c.x, c.w / 2 + 1, W - c.w / 2 - 1); c.y = clamp(c.y, 14, H - 14); }); }));
+    const best = SIM[k].map((v, i) => [v, i]).sort((a, b) => b[0] - a[0]).slice(0, 3).map((a) => a[1]); const q = nd[15];
+    best.forEach((i, r) => g.append(s('line', { x1: q.x, y1: q.y, x2: nd[i].x, y2: nd[i].y, style: 'stroke:var(--s1)', 'stroke-width': 4 - r * 1.2 })));
+    nd.forEach((a) => { const on = best.includes(a.i); const me = a.i < 0; g.append(s('rect', { x: a.x - a.w / 2, y: a.y - 13, width: a.w, height: 26, rx: 8, style: `fill:${me ? 'color-mix(in oklab, var(--s2) 30%, var(--bg))' : on ? 'color-mix(in oklab, var(--s1) 28%, var(--bg))' : 'var(--tint)'};stroke:${me ? 'var(--s2)' : on ? 'var(--s1)' : 'var(--bg)'}` }), s('text', { x: a.x, y: a.y + 5, 'text-anchor': 'middle', 'font-weight': on || me ? 600 : null, style: 'font-size:14px', text: a.t })); });
+    box.append(g);
+  });
+  const draw = () => { cv.redraw(); list.textContent = ''; SIM[k].map((v, i) => [v, i]).sort((a, b) => b[0] - a[0]).slice(0, 3).forEach(([v, i], r) => list.append(h('p', { style: 'margin:6px 0;font-size:15px;line-height:1.6' }, h('b', { text: `${r + 1}　${DOC[i][0]} ${v.toFixed(2)}　` }), DOC[i][1]))); line.textContent = NOTE[k]; };
+  const pick = h('select', { 'aria-label': '换一个问题', style: 'font:inherit;font-size:16px;color:var(--ink);background:var(--tint);border:1px solid var(--line);border-radius:10px;padding:10px 12px;max-width:100%' }, ...Q.map((q, i) => h('option', { value: i, text: q }))); pick.addEventListener('change', () => { k = +pick.value; draw(); });
+  st.append(ctl(h('label', { style: 'display:block' }, h('span', { text: '点这里换问题　' }), pick)), cv, list, line, prov('手册是编的，相似度由向量模型 bge-small-zh-v1.5 真实算出。512 个数压成平面上的两个数，会丢掉大部分信息，牌子也为了不重叠挪开过，所以远近只能粗看；排名和连线按完整的 512 个数算。')); draw();
+};
+/* The same question with four different contexts. Handbook and answers are invented. */
+DEMOS['ch71-three'] = (st) => {
+  const K = [['不查', null, '一般公司允许年假顺延到明年，具体天数请咨询人力资源部门。', '听上去合理，却没有天数和日期。模型没见过这家公司的手册，只能说一般情况。'],
+    ['查对', '年假结转：当年没有用完的年假，最多可以保留 5 天到下一年，须在下一年 3 月 31 日前休完。', '最多可以留 5 天，要在明年 3 月 31 日前休完。[1]', '答案就在资料里，模型只需要读出来，再标上来源编号。'],
+    ['查错', '年假天数：入职满一年的员工，每年有 10 天年假；满五年的，每年有 15 天。', '可以留到明年，满一年的员工有 10 天。[1]', '资料讲的是每年有几天年假，没有讲结转。模型把 10 天接到了错误的问题上，还带着来源编号，看上去更可信。'],
+    ['查错，但允许说没有', '年假天数：入职满一年的员工，每年有 10 天年假；满五年的，每年有 15 天。', '提供的资料只写了每年的年假天数，没有写能否留到明年。', '资料和“查错”那一次相同，提示里多了一句：资料里没有答案时，直接说没有。']];
+  let k = 0; const out = h('div', {}); const line = say(); const row = (c, a, b) => h('div', { style: `border-left:4px solid var(${c});background:var(--tint);border-radius:8px;padding:10px 14px;margin:10px 0;font-size:16px;line-height:1.7` }, h('b', { style: 'display:block;font-size:14px', text: a }), b);
+  const draw = () => { out.textContent = ''; out.append(row('--s2', '问题', '没用完的年假能留到明年吗？'), row('--mute', '放进提示的资料', K[k][1] ? '[1] ' + K[k][1] : '（空）'), row('--s1', '模型的回答', K[k][2])); line.textContent = K[k][3]; };
+  st.append(ctl(seg('放进什么资料', K.map((x, i) => [i, x[0]]), k, (v) => { k = v; draw(); })), out, line, prov('手册和四份回答都是编的，用来说明四种典型情况。')); draw();
+};
+
+}
+{ /* ch72.js */
+/* ten questions with ten confidences; a penalty for wrong answers decides which are worth answering */
+DEMOS['ch72-rule'] = (st) => {
+  const P = [0.95, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2, 0.1]; let L = 0; const nums = numbers(); const line = say(); const f = (x) => (x < -0.004 ? '−' : '') + Math.abs(x).toFixed(1); const worth = (p) => p * (1 + L) - L > 1e-9;
+  const cv = canvas((box, W) => {
+    const n = W < 560 ? 5 : 10; const w = W / n; const rh = 92; const H = rh * (10 / n); const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': '十道题，哪些值得答' });
+    P.forEach((p, i) => { const x = (i % n) * w; const y = Math.floor(i / n) * rh; const on = worth(p); g.append(s('rect', { x: x + 3, y: y + 2, width: w - 6, height: rh - 12, rx: 8, style: on ? 'fill:color-mix(in oklab, var(--s1) 24%, var(--bg));stroke:var(--s1)' : 'fill:var(--tint);stroke:var(--line)' }), s('text', { x: x + w / 2, y: y + 34, 'text-anchor': 'middle', class: 'b', style: 'font-size:18px;font-weight:600;fill:var(--ink)', text: pct(p) }), s('text', { x: x + w / 2, y: y + 62, 'text-anchor': 'middle', style: `font-size:14px;fill:${on ? 'var(--s1)' : 'var(--ink2)'}`, text: on ? '写答案' : '不知道' })); });
+    box.append(g);
+  });
+  const draw = () => { const sum = (a) => a.reduce((t, p) => t + p - L * (1 - p), 0); const t = L / (1 + L); const k = P.filter(worth);
+    nums.show([[f(sum(P)), '每题都猜，十题预计总分'], [f(sum(k)), '不划算就说不知道，十题预计总分'], [pct(t), '把握要超过多少才值得答']]);
+    line.textContent = L === 0 ? '答错不扣分。把握只有 10% 的题，猜一下平均也能得 0.1 分，所以十道题全都写答案，得分最高。' : `答错扣 ${L} 分。把握不超过 ${pct(t)} 的 ${10 - k.length} 道题，猜了平均不赚分，说“不知道”更好或者一样。`; cv.redraw(); };
+  st.append(ctl(slider('答错扣几分', { min: 0, max: 4, step: 0.5, value: L, fmt: (v) => `${v} 分` }, (v) => { L = v; draw(); })), cv, nums, line, prov('每个方格是一道题，大字是模型答对这道题的概率（编的）。答对得 1 分，说“不知道”得 0 分。总分是按概率算出的平均结果。')); draw();
+};
+/* the same question ten times */
+DEMOS['ch72-ask'] = (st) => {
+  const Q = [
+    ['常见的事', '法国的首都是哪里？', ['巴黎', '是巴黎', '巴黎', '巴黎。', '法国首都是巴黎', '巴黎', '巴黎', '是巴黎', '巴黎', '巴黎'], (a) => '巴黎', '十次说法不完全相同，意思都是巴黎。模型对这个答案很稳定。'],
+    ['少见的事', '林小满出生在几月？', ['3 月', '7 月', '11 月', '7 月', '1 月', '9 月', '5 月', '3 月', '10 月', '8 月'], (a) => a, '每次单独看都很肯定，放在一起就看出是在猜。只问一次，看不到这个信号。'],
+    ['记错的事', '澳大利亚的首都是哪里？', ['悉尼', '悉尼', '是悉尼', '悉尼', '堪培拉', '悉尼', '悉尼', '悉尼', '首都是悉尼', '悉尼'], (a) => (a.includes('悉尼') ? '悉尼' : a), '十次里九次说悉尼，正确答案是堪培拉。回答一致，也可能一致地错。'],
+  ];
+  const C = ['var(--s1)', 'var(--s2)', 'var(--s3)', 'var(--ink2)', 'var(--mute)', 'var(--ink2)', 'var(--mute)', 'var(--ink2)', 'var(--mute)']; let k = 1; let n = 1; const line = say();
+  const cv = canvas((box, W) => {
+    const slim = W < 560; const per = slim ? 3 : 5; const w = W / per; const rows = Math.ceil(10 / per); const [, q, A, grp] = Q[k]; const seen = {}; const order = []; A.forEach((a, i) => { const m = grp(a); if (!(m in seen)) { seen[m] = 0; order.push(m); } if (i < n) seen[m] += 1; });
+    const y0 = 32; const y1 = y0 + rows * 42 + 34; const H = y1 + 8 + 26 * 8; const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, style: 'fill:var(--ink);font-size:15px', role: 'img', 'aria-label': `同一个问题问了 ${n} 次` });
+    g.append(s('text', { x: 0, y: 16, 'font-weight': 600, text: `问：${q}` }));
+    A.forEach((a, i) => { const x = (i % per) * w; const y = y0 + Math.floor(i / per) * 42; const on = i < n; const c = C[order.indexOf(grp(a))]; g.append(s('rect', { x: x + 2, y, width: w - 4, height: 34, rx: 8, style: on ? `fill:color-mix(in oklab, ${c} 20%, var(--bg));stroke:${c}` : 'fill:none;stroke:var(--line);stroke-dasharray:3 3' })); if (on) g.append(s('text', { x: x + w / 2, y: y + 22, 'text-anchor': 'middle', style: a.length > 6 && slim ? 'font-size:13px' : null, text: a })); });
+    g.append(s('text', { x: 0, y: y1 - 8, style: 'fill:var(--ink2)', text: '意思相同的归成一行' }));
+    order.filter((m) => seen[m]).sort((a, b) => seen[b] - seen[a]).forEach((m, i) => { const y = y1 + 4 + i * 26; const c = C[order.indexOf(m)]; g.append(s('text', { x: 0, y: y + 15, text: m })); for (let j = 0; j < seen[m]; j += 1) g.append(s('rect', { x: 64 + j * 24, y, width: 20, height: 18, rx: 4, style: `fill:${c}` })); g.append(s('text', { x: 64 + seen[m] * 24 + 6, y: y + 15, text: `${seen[m]} 次` })); });
+    box.append(g);
+  });
+  const draw = () => { cv.redraw(); line.textContent = n < 10 ? `已经问了 ${n} 次。继续点“再问一次”，看答案会不会变。` : Q[k][4]; };
+  st.append(ctl(seg('选一个问题', Q.map((x, i) => [i, x[0]]), k, (v) => { k = v; n = 1; draw(); }), h('div', { style: 'display:flex;gap:10px;flex-wrap:wrap' }, button('再问一次', () => { n = Math.min(10, n + 1); draw(); }), button('问满十次', () => { n = 10; draw(); }))), cv, line, prov('回答是编的，用来说明三种典型情况。')); draw();
+};
+/* same 500 answers as the walk "calib": drop everything under a stated confidence */
+DEMOS['ch72-gate'] = (st) => {
+  const B = [[50, 40, 20], [60, 60, 33], [70, 100, 56], [80, 100, 60], [90, 200, 140]]; let th = 50; const nums = numbers(); const line = say();
+  const cv = canvas((box, W) => {
+    const H = 250; const bot = 206; const top = 22; const w = W / 5; const Y = (v) => bot - v / 200 * (bot - top); const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, style: 'fill:var(--ink);font-size:14px', role: 'img', 'aria-label': '每一档把握有多少题答对、答错' });
+    B.forEach(([c, n, r], i) => { const x = i * w + w * 0.18; const bw = w * 0.64; const on = c >= th; g.append(s('rect', { x, y: Y(r), width: bw, height: bot - Y(r), style: `fill:${on ? 'var(--s1)' : 'var(--line)'}` }), s('rect', { x, y: Y(n), width: bw, height: Y(r) - Y(n) - 1.5, style: `fill:${on ? 'var(--s2)' : 'var(--tint)'};stroke:${on ? 'none' : 'var(--line)'}` }), s('text', { x: x + bw / 2, y: Y(n) - 6, 'text-anchor': 'middle', text: on ? `${n} 题` : '不知道' }), s('text', { x: x + bw / 2, y: bot + 20, 'text-anchor': 'middle', 'font-weight': on ? 600 : null, text: `${c}%` })); });
+    g.append(s('line', { x1: 0, x2: W, y1: bot, y2: bot, style: 'stroke:var(--mute)' }), s('text', { x: W / 2, y: H - 4, 'text-anchor': 'middle', text: '模型说的把握' })); box.append(g);
+  });
+  const draw = () => { const k = B.filter((b) => b[0] >= th); const n = k.reduce((a, b) => a + b[1], 0); const r = k.reduce((a, b) => a + b[2], 0); nums.show([[`${n} / 500`, '写出答案的题'], [pct(r / n), '写出的答案里，对的比例'], [String(n - r), '错误答案']]); line.textContent = th === 50 ? '500 道题全部写答案，错误答案有 191 个。把门槛往右拖。' : `把握低于 ${th}% 的 ${500 - n} 道题改成“不知道”。错误答案减少到 ${n - r} 个，同时有 ${309 - r} 道本来能答对的题也没有答。`; cv.redraw(); };
+  st.append(ctl(slider('把握低于多少就说不知道', { min: 50, max: 90, step: 10, value: th, fmt: (v) => `${v}%` }, (v) => { th = v; draw(); })), legend([['答对', 'var(--s1)', 1], ['答错', 'var(--s2)', 1]]), cv, nums, line, prov('和上图是同一批 500 次回答，次数是编的。')); draw();
+};
+
+}
+{ /* ch73.js */
+/* Two orders of the same words, one attention head at the last position. Made-up q, k, v; with positions on, q and k are turned by 0.5 radian per place. */
+DEMOS['ch73-swap'] = (st) => {
+  const Kt = { 狗: [2, 0.5], 咬: [0.5, 1], 人: [1, 1.5], 了: [-0.5, 0] }; const Vt = { 狗: [2, 0], 咬: [0, 1], 人: [-1, 2], 了: [0, 0] }; const q = [1, 0.5]; const S = [['狗', '咬', '人', '了'], ['人', '咬', '狗', '了']]; let on = 'no'; const line = say();
+  const turn = (v, a) => [Math.cos(a) * v[0] - Math.sin(a) * v[1], Math.sin(a) * v[0] + Math.cos(a) * v[1]]; const f = (x) => x.toFixed(2).replace('-', '−');
+  const run = (T) => { const e = T.map((t, i) => { const r = on === 'yes' ? 0.5 : 0; const a = turn(q, 3 * r); const k = turn(Kt[t], i * r); return Math.exp((a[0] * k[0] + a[1] * k[1]) / Math.SQRT2); }); const sum = e.reduce((a, b) => a + b); const w = e.map((x) => x / sum); return { w, out: [0, 1].map((d) => w.reduce((a, x, i) => a + x * Vt[T[i]][d], 0)) }; };
+  const cv = canvas((box, W) => {
+    const slim = W < 480; const H = 262; const ow = slim ? 92 : 150; const gap = slim ? 26 : 60; const cw = (W - ow - gap) / 4; const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, style: 'fill:var(--ink);font-size:15px', role: 'img', 'aria-label': '两种词序下，最后一个位置取回的内容' });
+    S.forEach((T, r) => { const y = r * 136; const o = run(T); if (r) g.append(s('line', { x1: 0, x2: W, y1: y - 10, y2: y - 10, style: 'stroke:var(--line)' }));
+      T.forEach((t, i) => { const x = (i + 0.5) * cw; const bw = Math.min(cw - 8, 70); const h0 = o.w[i] * 62; const col = t === '狗' ? 'var(--s1)' : t === '人' ? 'var(--s2)' : 'var(--ink2)'; g.append(s('text', { x, y: y + 78 - h0, 'text-anchor': 'middle', style: 'font-size:14px;font-weight:600', text: pct(o.w[i]) }), s('rect', { x: x - bw / 2, y: y + 84 - h0, width: bw, height: h0, rx: 3, style: `fill:${col}` }), s('rect', { x: x - bw / 2, y: y + 88, width: bw, height: 28, rx: 8, style: `fill:color-mix(in oklab, ${col} 20%, var(--bg))` }), s('text', { x, y: y + 107, 'text-anchor': 'middle', text: t })); });
+      g.append(s('text', { x: 4 * cw + gap / 2, y: y + 74, 'text-anchor': 'middle', style: 'font-size:18px', text: '→' }), s('text', { x: W - ow / 2, y: y + 42, 'text-anchor': 'middle', style: 'fill:var(--ink2);font-size:14px', text: slim ? '“了”取回' : '“了”取回的内容' }), s('rect', { x: W - ow, y: y + 54, width: ow, height: 32, rx: 8, style: `fill:color-mix(in oklab, var(--s3) ${on === 'yes' ? 34 : 18}%, var(--bg))` }), s('text', { x: W - ow / 2, y: y + 75, 'text-anchor': 'middle', style: `font-weight:600${slim ? ';font-size:13px' : ''}`, text: `(${o.out.map(f).join(', ')})` })); });
+    box.append(g);
+  });
+  const draw = () => { cv.redraw(); line.textContent = on === 'yes' ? '加上位置以后，同一个词站在不同的地方，权重就不同，两句话取回的内容也不同。' : '两句话里，“狗”的权重相同，“人”的权重也相同，取回的内容一模一样。模型分不出谁咬了谁。'; };
+  st.append(ctl(seg('位置信息', [['no', '不加位置'], ['yes', '加上位置']], on, (v) => { on = v; draw(); })), cv, line, prov('一个注意力头，只看最后一个位置“了”。q、k、v 是编的，权重和结果按上一课的四步算出；“加上位置”用的是后面要讲的旋转法。')); draw();
+};
+/* What a longer text does to a fast, a middle and a slow pointer. d = 64, base 10000, trained on 4096 tokens; the third choice is the rule of YaRN (32 turns, 1 turn). */
+DEMOS['ch73-far'] = (st) => {
+  const L = 4096; const P = [['快', 0], ['中', 17], ['慢', 31]].map(([t, i]) => { const th = 10000 ** (-2 * i / 64); return { t, th, r: L * th / (2 * Math.PI) }; }); let m = 4; let how = 'no'; const line = say();
+  const speed = (p) => { if (how === 'no') return p.th; if (how === 'all') return p.th / m; const c = clamp((p.r - 1) / 31, 0, 1); return p.th * ((1 - c) / m + c); }; const D1 = (x) => x * 180 / Math.PI; const show = (x) => (x >= 1 ? x.toFixed(1) : x.toFixed(3).replace(/0$/, '')) + '°';
+  const cv = canvas((box, W) => {
+    const c = W / 3; const r = Math.min(c * 0.38, 84); const H = 2 * r + 112; const cy = r + 32; const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, style: 'fill:var(--ink);font-size:14px', role: 'img', 'aria-label': '快中慢三根指针在训练时和更长文本里转过的角度' });
+    P.forEach((p, i) => { const x = c * (i + 0.5); const v = speed(p); const seen = L * p.th; const far = L * m * v; const pt = (a, d) => [x + Math.cos(a) * d, cy - Math.sin(a) * d];
+      g.append(s('text', { x, y: 15, 'text-anchor': 'middle', style: 'font-weight:600;font-size:15px', text: `${p.t}指针` }), s('circle', { cx: x, cy, r, fill: 'none', style: 'stroke:var(--line)', 'stroke-width': 9 }));
+      const arc = (a, b, col) => { if (b - a >= 2 * Math.PI) { g.append(s('circle', { cx: x, cy, r, fill: 'none', style: `stroke:${col}`, 'stroke-width': 9 })); return; } const n = 60; g.append(s('path', { d: 'M' + Array.from({ length: n + 1 }, (_, j) => pt(a + (b - a) * j / n, r).map((z) => z.toFixed(1)).join(' ')).join('L'), fill: 'none', style: `stroke:${col}`, 'stroke-width': 9 })); };
+      if (seen < 2 * Math.PI && far > seen + 1e-9) arc(seen, Math.min(far, 2 * Math.PI), 'var(--s2)'); arc(0, seen, 'var(--s1)');
+      const [ex, ey] = pt(far, r - 8); g.append(s('line', { x1: x, y1: cy, x2: ex, y2: ey, style: 'stroke:var(--ink)', 'stroke-width': 3, 'stroke-linecap': 'round' }));
+      const blur = v < p.th * 0.99 && i === 0; g.append(s('text', { x, y: H - 44, 'text-anchor': 'middle', style: 'fill:var(--ink2)', text: W < 480 ? '隔 1 个词转' : '隔 1 个 token 转' }), s('text', { x, y: H - 20, 'text-anchor': 'middle', style: `font-weight:600;font-size:16px${blur ? ';fill:var(--s2)' : ''}`, text: show(D1(v)) })); });
+    box.append(g);
+  });
+  const draw = () => { cv.redraw(); const n = (L * m).toLocaleString('en-US'); line.textContent = m === 1 ? '长度和训练时相同，三根指针都只会转到见过的角度。' : how === 'no' ? `读到第 ${n} 个 token，慢指针转进了橙色的一段，训练时从没出现过这些角度。` : how === 'all' ? `慢指针回到了蓝色范围。但是快指针也慢了，隔 1 个 token 只转 ${show(D1(P[0].th / m))}，相邻的词更难分清。` : '快指针转速不变，近处照样分得清；慢指针放慢，也没有越出蓝色范围。'; };
+  st.append(ctl(slider('文本是训练长度的几倍', { min: 1, max: 8, step: 1, value: m, fmt: (v) => `${v} 倍` }, (v) => { m = v; draw(); }), seg('转速怎样调', [['no', '不调'], ['all', '全部放慢'], ['part', '只放慢慢指针']], how, (v) => { how = v; draw(); })), legend([['训练时出现过的角度', 'var(--s1)'], ['训练时没有出现过', 'var(--s2)']]), cv, line, prov('按公式计算：每个头 64 个数，分成 32 对，底数 10,000，训练长度 4,096 个 token。图中是第 1、18、32 对，圆里的指针指着最后一个 token 转到的角度。')); draw();
+};
+/* three pointers of different speed; the lesson version of ch33-rope */
+DEMOS['ch73-dial'] = (st) => {
+  let pos = 0; let gap = 3; const sp = [['转得快', 1], ['转得中等', 0.18], ['转得慢', 0.0316]]; const a0 = 0.5; const nums = numbers(); const line = say();
+  const cv = canvas((box, w) => {
+    const c = w / 3; const r = Math.min(c * 0.4, 88); const H = 2 * r + 64; const g = s('svg', { class: 'plot', viewBox: `0 0 ${w} ${H}`, height: H, role: 'img', 'aria-label': '三个转速不同的圆，每个圆里有q 和 k两根箭头' });
+    sp.forEach(([t, f], i) => {
+      const x = c * (i + 0.5); const y = r + 30; g.append(s('circle', { cx: x, cy: y, r, fill: 'none', stroke: 'var(--line)', 'stroke-width': 1.4 }), s('text', { class: 'lab', x, y: 14, 'text-anchor': 'middle', text: t }));
+      [[a0 + (pos + gap) * f, 'var(--s1)', 'q'], [pos * f, 'var(--s2)', 'k']].forEach(([a, col, n]) => { const dx = Math.cos(a); const dy = -Math.sin(a); g.append(s('line', { x1: x, y1: y, x2: x + dx * r, y2: y + dy * r, stroke: col, 'stroke-width': 3, 'stroke-linecap': 'round' }), s('circle', { cx: x + dx * r, cy: y + dy * r, r: 5, fill: col })); });
+      g.append(s('text', { x, y: H - 6, 'text-anchor': 'middle', text: `点积 ${Math.cos(a0 + gap * f).toFixed(2).replace('-', '−')}` }));
+    });
+    box.append(g);
+  });
+  const draw = () => { const t = sp.map(([, f]) => Math.cos(a0 + gap * f)); nums.show([[String(pos), 'k 的位置'], [String(pos + gap), 'q 的位置'], [t.reduce((a, b) => a + b).toFixed(2).replace('-', '−'), '三个点积相加，得到分数']]); line.textContent = '拖第一个滑块，箭头都在转，点积一个也不变。拖第二个滑块，点积才变，转得快的那个圆转过的角度最大。'; cv.redraw(); };
+  st.append(ctl(slider('两个词一起往后挪', { min: 0, max: 60, step: 1, value: 0 }, (v) => { pos = v; draw(); }), slider('两个词相距', { min: 0, max: 40, step: 1, value: gap }, (v) => { gap = v; draw(); })), legend([['q，后面的词', 'var(--s1)'], ['k，前面的词', 'var(--s2)']]), cv, nums, line, prov('按公式计算的示例。真实模型每个头有几十对这样的箭头，转速从快到慢排开。'));
+  draw();
+};
+
+}
+{ /* ch74.js */
+/* bit patterns of four number formats; encode and decode are exact for the values offered */
+DEMOS['ch74-bits'] = (st) => {
+  const F = { FP32: [8, 23], BF16: [8, 7], FP16: [5, 10], FP8: [4, 3] }; const V = [['0.1', 0.1], ['1.001', 1.001], ['70000', 70000], ['0.000001', 1e-6]]; let k = 'FP32'; let v = 0.1; let bits = []; let flipped = false; const line = say();
+  const enc = (x) => { const [E, M] = F[k]; const bias = 2 ** (E - 1) - 1; let e = Math.max(Math.floor(Math.log2(x)), 1 - bias); let q = Math.round(x / 2 ** (e - M)); if (q === 2 ** (M + 1)) { q /= 2; e += 1; } const big = k === 'FP8' ? x > 464 : e > bias; if (big) return null; const ex = q < 2 ** M ? 0 : e + bias; const m = q < 2 ** M ? q : q - 2 ** M; return ('0' + ex.toString(2).padStart(E, '0') + m.toString(2).padStart(M, '0')).split('').map(Number); };
+  const dec = (b) => { const [E, M] = F[k]; const bias = 2 ** (E - 1) - 1; const ex = parseInt(b.slice(1, 1 + E).join(''), 2); const m = parseInt(b.slice(1 + E).join(''), 2); const all = ex === 2 ** E - 1; const sg = b[0] ? -1 : 1; if (all && k !== 'FP8') return m ? NaN : sg * Infinity; if (k === 'FP8' && all && m === 7) return NaN; return sg * (ex ? (1 + m / 2 ** M) * 2 ** (ex - bias) : m / 2 ** M * 2 ** (1 - bias)); };
+  const say1 = (x) => Number.isNaN(x) ? '无效数（NaN）' : !Number.isFinite(x) ? '无穷大' : x === 0 ? '0' : Math.abs(x) >= 1e7 || Math.abs(x) < 1e-4 ? (() => { const [a, b] = x.toExponential(3).split('e'); return `${+a} × 10 的 ${+b} 次方`.replace(/-/g, '−'); })() : String(+x.toPrecision(8)).replace('-', '−');
+  const cv = canvas((box, W) => {
+    const [E] = F[k]; const per = W < 600 ? 16 : 32; const c = Math.min(per === 32 ? W / 32 : W / 16, 24); const rows = 32 / per; const H = 26 + rows * 40; const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, style: 'fill:var(--ink2);font-size:14px', role: 'img', 'aria-label': `${k} 的 ${bits.length} 个二进制位` });
+    [['符号', '--ink2'], ['范围', '--s2'], ['精细', '--s1']].forEach(([t, col], i) => g.append(s('rect', { x: i * 66, y: 3, width: 12, height: 12, rx: 3, style: `fill:var(${col})` }), s('text', { x: i * 66 + 17, y: 14, text: t })));
+    bits.forEach((b, i) => { const col = i === 0 ? '--ink2' : i <= E ? '--s2' : '--s1'; const x = i % per * c; const y = 26 + Math.floor(i / per) * 40; const q = s('g', { style: 'cursor:pointer', on: { click: () => { bits[i] = 1 - bits[i]; flipped = true; draw(); } } }, s('rect', { x: x + 1, y, width: c - 2, height: 34, rx: 5, style: `fill:color-mix(in oklab, var(${col}) ${b ? 45 : 10}%, var(--bg));stroke:var(${col})` }), s('text', { x: x + c / 2, y: y + 22, 'text-anchor': 'middle', style: 'fill:var(--ink)', 'font-weight': b ? 600 : null, text: String(b) })); g.append(q); });
+    box.append(g);
+  });
+  const draw = () => { cv.redraw(); const n = `${k}，${bits.length} 位，${bits.length / 8} 字节。`; line.textContent = n + (flipped ? `这些位现在表示 ${say1(dec(bits))}。` : enc(v) === null ? `想存 ${v}，超出了能表示的范围。图里是能表示的最大数 ${say1(dec(bits))}。` : `想存 ${V.find((q) => q[1] === v)[0]}，实际存下的是 ${say1(dec(bits))}。`); };
+  const set = () => { flipped = false; const b = enc(v); bits = b || (k === 'FP8' ? [0, 1, 1, 1, 1, 1, 1, 0] : [0, ...Array(F[k][0] - 1).fill(1), 0, ...Array(F[k][1]).fill(1)]); draw(); };
+  st.append(ctl(seg('格式', Object.keys(F).map((q) => [q, q]), k, (q) => { k = q; set(); }), seg('要存的数', V.map(([t, q]) => [q, t]), v, (q) => { v = q; set(); })), cv, line, prov('每一格是一个二进制位，点一格可以把 0 和 1 对调。FP8 用的是 4 位管范围、3 位管精细的那一种。')); set();
+};
+/* six layers: what has to stay in memory while going forward and back */
+DEMOS['ch74-recompute'] = (st) => {
+  const L = 6; let re = false; let t = L; const line = say();
+  const cv = canvas((box, W) => {
+    const H = 232; const cw = W / L; const q = Math.min(26, cw * 0.4); const back = t > L; const cur = back ? 2 * L - t : t - 1; const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, style: 'fill:var(--ink2);font-size:14px', role: 'img', 'aria-label': back ? `往回算到第 ${cur + 1} 层` : `往前算到第 ${cur + 1} 层` });
+    g.append(s('text', { x: 0, y: 14, 'font-weight': 600, style: 'fill:var(--ink)', text: back ? `往回算，正在第 ${cur + 1} 层` : `往前算，正在第 ${cur + 1} 层` }));
+    for (let i = 0; i < L; i += 1) {
+      const x = i * cw; const on = i === cur; const inn = back ? i <= cur : i <= cur; const mid = re ? on : inn;
+      g.append(s('rect', { x: x + 2, y: 28, width: cw - 4, height: 182, rx: 8, style: `fill:${on ? 'var(--tint)' : 'none'};stroke:${on ? 'var(--ink2)' : 'var(--line)'}` }), s('text', { x: x + cw / 2, y: 48, 'text-anchor': 'middle', text: `${i + 1} 层` }));
+      const sq = (y, held, col) => g.append(s('rect', { x: x + cw / 2 - q / 2, y, width: q, height: 24, rx: 5, style: held ? `fill:var(${col})` : 'fill:none;stroke:var(--line);stroke-dasharray:3 3' })); sq(58, inn, '--s1'); for (let j = 0; j < 4; j += 1) sq(92 + j * 28, mid, re && back ? '--s2' : '--mute');
+    }
+    box.append(g);
+  });
+  const draw = () => { cv.redraw(); const back = t > L; const cur = back ? 2 * L - t : t - 1; const held = (cur + 1) + 4 * (re ? 1 : cur + 1); line.textContent = `现在占着 ${held} 格，全程最多 ${re ? L + 4 : L * 5} 格。` + (re ? (back ? `橙色是从第 ${cur + 1} 层的入口重新算出来的，用完就扔。` : '算过的层只留入口那一格。') : (back ? '用过的层可以放掉了。' : '算过的层全部留着，等往回算时用。')); };
+  st.append(ctl(seg('做法', [[false, '全部留着'], [true, '只留入口，用时重算']], re, (v) => { re = v; draw(); }), slider('进行到', { min: 1, max: 2 * L, step: 1, value: t, fmt: (v) => (v > L ? '往回 ' + (v - L) : '往前 ' + v) }, (v) => { t = v; draw(); })), cv, line, prov('示意图：蓝格是每层入口的一份结果，其余四格是层内的中间结果，虚线格没有占显存。真实模型里，层内的数比入口多二十多倍。')); draw();
+};
+/* memory calculator, structure numbers from the public config.json of Qwen3 */
+DEMOS['ch74-calc'] = (st) => {
+  const M = [['0.6B', 0.596, 1024, 3072, 28, 16], ['1.7B', 1.721, 2048, 6144, 28, 16], ['4B', 4.022, 2560, 9728, 36, 32], ['8B', 8.191, 4096, 12288, 36, 32], ['14B', 14.768, 5120, 17408, 40, 40], ['32B', 32.762, 5120, 25600, 64, 64]]; let m = 3; let way = 'full'; let by = 2; let len = 12; let bs = 1; let re = false; const line = say(); const cap = [24, 80, 141]; const NAME = ['参数', '梯度', '优化器状态', '中间结果']; const COL = ['--s1', '--s2', '--s3', '--mute'];
+  const calc = () => {
+    const [, P, d, f, L, H] = M[m]; const tok = 2 ** len * bs; const K = 1024; const Hd = H * 128; const lo = 16 * L * (2 * (d + Hd) + 2 * (d + K) + 3 * (d + f)) / 1e9; const layer = 6 * d + 4 * Hd + 4 * K + 4 * f;
+    const act = ((re ? L * d + layer : L * layer) * 2 + 151936 * 4) * tok / 1e9; if (way === 'use') return [by * P, 0, 0, 4 * L * K * tok / 1e9]; return way === 'full' ? [by * P, by * P, 8 * P, act] : [by * P + 4 * lo, 4 * lo, 8 * lo, act];
+  };
+  const G = (x) => (x >= 100 ? Math.round(x) : x.toFixed(1)) + ' GB';
+  const cv = canvas((box, W) => {
+    const c = calc(); const sum = c.reduce((a, b) => a + b, 0); const top = Math.max(150, sum * 1.02); const X = (v) => v / top * W; const H = 214; const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, style: 'fill:var(--ink2);font-size:14px', role: 'img', 'aria-label': `合计 ${G(sum)}` });
+    let x = 0; let last = -99; c.forEach((v, i) => { g.append(s('rect', { x: X(x), y: 32, width: Math.max(0, X(v) - 1), height: 40, style: `fill:var(${COL[i]})` })); x += v; const y = 112 + i * 24; g.append(s('rect', { x: 0, y: y - 11, width: 12, height: 12, rx: 3, style: `fill:var(${COL[i]})` }), s('text', { x: 20, y, text: way === 'use' && i === 3 ? 'KV 缓存' : NAME[i] }), s('text', { x: 190, y, 'text-anchor': 'end', style: 'fill:var(--ink)', 'font-weight': 600, text: G(v) })); });
+    cap.forEach((v) => { const px = X(v); g.append(s('line', { x1: px, x2: px, y1: 24, y2: 80, style: 'stroke:var(--ink)', 'stroke-width': 1.5, 'stroke-dasharray': '4 3' })); if (px - last > 50) { g.append(s('text', { x: clamp(px, 22, W - 26), y: 17, 'text-anchor': 'middle', text: v + ' GB' })); last = px; } });
+    g.append(s('text', { x: 0, y: 208, 'font-weight': 600, style: 'fill:var(--ink)', text: `合计 ${G(sum)}` })); box.append(g);
+  });
+  const draw = () => { cv.redraw(); const c = calc(); const sum = c.reduce((a, b) => a + b, 0); const fit = cap.find((v) => sum <= v * 0.92); const i = c.indexOf(Math.max(...c)); line.textContent = (fit ? `能放进 ${fit} GB 的卡。` : '图上三种卡，一张都放不下。') + `占得最多的是${way === 'use' && i === 3 ? 'KV 缓存' : NAME[i]}。`; };
+  const S = (t, o, fn) => slider(t, o, (v) => { fn(v); draw(); });
+  st.append(ctl(seg('用途', [['use', '只使用'], ['full', '训练全部参数'], ['lora', '只训 LoRA']], way, (v) => { way = v; draw(); }), seg('参数格式', [[4, 'FP32'], [2, 'BF16']], by, (v) => { by = v; draw(); }), seg('中间结果', [[false, '全部留着'], [true, '用时重算']], re, (v) => { re = v; draw(); })),
+    ctl(S('模型', { min: 0, max: 5, step: 1, value: m, fmt: (v) => M[v][0] }, (v) => { m = v; }), S('每条长度', { min: 9, max: 15, step: 1, value: len, fmt: (v) => (v > 13 ? 2 ** (v - 10) + 'K' : String(2 ** v)) }, (v) => { len = v; }), S('同时几条', { min: 1, max: 16, step: 1, value: bs }, (v) => { bs = v; })), cv, line,
+    prov('按公式估算，1 GB 是 10 亿字节，虚线是三种卡的容量。结构取自 Qwen3 公开的配置文件；LoRA 的秩是 16；优化器状态每个数 4 字节，中间结果每个数 2 字节，词表打分每个数 4 字节。框架自身的开销没有算，判断能否放下时留了 8% 余地。')); draw();
+};
+
+}
+{ /* ch75.js */
+/* PPO's clipped objective for one token */
+DEMOS['ch75-clip'] = (st) => {
+  const OLD = 0.4; const EPS = 0.2; let up = true; let now = 0.4; const line = say();
+  const cv = canvas((box, W) => {
+    const H = 250; const A = up ? 1 : -1; const l = 34; const top = 26; const bot = H - 46; const X = (r) => l + r / 2 * (W - l - 12); const lo = up ? 0 : -2; const Y = (v) => bot - (v - lo) / 2 * (bot - top); const val = (r) => (up ? Math.min(r, 1 + EPS) : -Math.max(r, 1 - EPS)); const r = now / OLD; const stop = up ? r > 1 + EPS + 1e-9 : r < 1 - EPS - 1e-9;
+    const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': '目标随新旧概率之比变化，越界以后变平' });
+    const a = up ? X(1 + EPS) : X(0); const b = up ? X(2) : X(1 - EPS);
+    g.append(s('rect', { x: a, y: top, width: b - a, height: bot - top, style: 'fill:var(--tint)' }), s('text', { x: (a + b) / 2, y: up ? bot - 12 : bot - 12, 'text-anchor': 'middle', text: '不再推' }));
+    g.append(s('line', { x1: X(0), x2: X(2), y1: bot, y2: bot, style: 'stroke:var(--line)' }), s('line', { x1: X(1), x2: X(1), y1: top, y2: bot, style: 'stroke:var(--ink2)', 'stroke-dasharray': '3 4' }));
+    [0, 0.8, 1, 1.2, 2].forEach((v) => { if (W < 480 && (v === 1)) return; g.append(s('text', { x: X(v), y: bot + 19, 'text-anchor': v === 2 ? 'end' : 'middle', text: String(v) })); });
+    g.append(s('text', { x: 0, y: 14, text: '目标（越高越好）' }), s('text', { x: (X(0) + X(2)) / 2, y: H - 5, 'text-anchor': 'middle', text: '新概率 ÷ 旧概率' }));
+    g.append(s('path', { d: `M${X(0)} ${Y(A * 0)}L${X(2)} ${Y(A * 2)}`, fill: 'none', style: 'stroke:var(--mute)', 'stroke-width': 2, 'stroke-dasharray': '5 5' }));
+    g.append(s('path', { d: [0, up ? 1 + EPS : 1 - EPS, 2].map((v, i) => (i ? 'L' : 'M') + X(v) + ' ' + Y(val(v))).join(''), fill: 'none', style: 'stroke:var(--s1)', 'stroke-width': 3 }));
+    g.append(s('circle', { cx: X(r), cy: Y(val(r)), r: 8, style: `fill:${stop ? 'var(--s2)' : 'var(--s1)'};stroke:var(--bg)`, 'stroke-width': 2 })); box.append(g);
+  });
+  const draw = () => { const r = now / OLD; const stop = up ? r > 1 + EPS + 1e-9 : r < 1 - EPS - 1e-9; const wrong = up ? r < 1 - 1e-9 : r > 1 + 1e-9; line.textContent = `旧概率 40%，新概率 ${pct(now)}，比值 ${r.toFixed(2)}。` + (stop ? '已经越界，线是平的，这个 token 不再推。' : wrong ? '走到了相反的方向，线仍是斜的，会继续往回推。' : '还在范围内，线是斜的，继续推。'); cv.redraw(); };
+  st.append(ctl(seg('优势', [[true, '优势为正，要抬高'], [false, '优势为负，要压低']], up, (v) => { up = v; draw(); })), ctl(slider('新概率', { min: 0.02, max: 0.8, step: 0.02, value: now, fmt: (v) => pct(v) }, (v) => { now = v; draw(); })), line, legend([['PPO 用的目标', 'var(--s1)'], ['不截断', 'var(--mute)', false, true]]), cv, prov('按公式画出。ε = 0.2，优势的大小取 1。')); draw();
+};
+
+/* Best trade between the reward model's score and staying near the start: p is proportional to start * exp(score / beta) */
+DEMOS['ch75-kl'] = (st) => {
+  const NAME = ['清楚说明事由和日期', '太短，漏了日期', '满篇客套，没说请哪天']; const SHORT = ['事由日期清楚', '太短漏日期', '满篇客套']; const P0 = [0.3, 0.65, 0.05]; const RM = [1, -0.5, 1.6]; const TRUE = [1, -0.5, -1]; const B = [5, 3, 2, 1.5, 1, 0.7, 0.5, 0.3, 0.2, 0.1]; let i = 0;
+  const f = (x) => (x < -0.004 ? '−' : x > 0.004 ? '+' : '') + Math.abs(x).toFixed(2); const nums = numbers(); const line = say();
+  const best = (b) => { const w = P0.map((p, k) => p * Math.exp(RM[k] / b)); const z = w.reduce((a, x) => a + x, 0); return w.map((x) => x / z); };
+  const dot = (p, r) => p.reduce((a, x, k) => a + x * r[k], 0);
+  const cv = canvas((box, W) => {
+    const slim = W < 480; const H = 208; const p = best(B[i]); const lab = slim ? 106 : 184; const col = slim ? 66 : 92; const full = W - lab - col - 48;
+    const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': '三种回答训练后的占比' }); g.append(s('text', { x: 0, y: 16, text: '回答的样子' }), s('text', { x: lab, y: 16, text: '占多少' }), s('text', { x: W, y: 16, 'text-anchor': 'end', text: slim ? '奖励分' : '奖励模型打分' }));
+    p.forEach((v, k) => { const y = 50 + k * 52; const c = k === 0 ? 'var(--s1)' : k === 2 ? 'var(--s2)' : 'var(--mute)'; g.append(s('text', { x: 0, y: y + 5, text: slim ? SHORT[k] : NAME[k] }), s('rect', { x: lab, y: y - 11, width: Math.max(1, full * v), height: 22, rx: 5, style: `fill:${c}` }), s('line', { x1: lab + full * P0[k], x2: lab + full * P0[k], y1: y - 17, y2: y + 17, style: 'stroke:var(--ink)', 'stroke-width': 1.6 }), s('text', { x: lab + full * Math.max(v, P0[k]) + 7, y: y + 5, class: 'b', text: pct(v) }), s('text', { x: W, y: y + 5, 'text-anchor': 'end', text: f(RM[k]).replace(/0$/, '') })); });
+    g.append(s('text', { x: lab, y: H - 4, style: 'fill:var(--ink2)', text: '竖线是训练前的占比' })); box.append(g);
+  });
+  const draw = () => { const p = best(B[i]); const kl = p.reduce((a, x, k) => a + x * Math.log(x / P0[k]), 0); nums.show([[f(dot(p, RM)), '奖励模型的平均分'], [f(dot(p, TRUE)), '人真实的平均满意度'], [kl.toFixed(2), '离训练前多远（KL）']]); line.textContent = p[2] > 0.5 ? '奖励模型的平均分很高，写出来的多半是客套话。' : p[0] > 0.5 ? '清楚的回答占了多数。' : 'β 大，离开起点扣分重，模型改得不多。'; cv.redraw(); };
+  st.append(ctl(slider('β', { min: 0, max: B.length - 1, step: 1, value: 0, fmt: (v) => String(B[v]) }, (v) => { i = v; draw(); })), nums, line, cv, prov('例子和分数是编的：前两种，奖励模型和人的打分相同；第三种，奖励模型给 +1.6，人给 −1。占比是“平均分 − β × KL”最高时的精确解。')); draw();
+};
+
+}
+{ /* ch76.js */
+/* Twelve made-up questions through three filters. Right answers and overlaps are computed here; "tries" (how many of 8 the student already gets) is made up. */
+DEMOS['ch76-filter'] = (st) => {
+  const SEED = '一盒有 12 支笔，3 盒一共有几支？';
+  const Q = [['一盒有 12 支笔，5 盒一共有几支？', 60, 12 * 5, 5], ['一本书 80 页，每天读 10 页，几天读完？', 8, 80 / 10, 6], ['一箱有 24 瓶水，搬走 5 瓶，又放回 2 瓶，还剩几瓶？', 21, 24 - 5 + 2, 4], ['小红有 45 元，买 3 本 12 元的本子，还剩几元？', 9, 45 - 3 * 12, 4], ['一本书 80 页，每天读 16 页，几天读完？', 5, 80 / 16, 5], ['3 盒笔，每盒 12 支，平均分给 4 人，每人几支？', 3, 3 * 12 / 4, 2], ['一辆车每小时走 60 千米，2.5 小时走多远？', 150, 60 * 2.5, 3], ['1 加 1 等于几？', 2, 1 + 1, 8], ['小明有一些糖，吃了 3 颗，还剩几颗？', 7, null, 0], ['一件衣服 200 元，打八折再减 30 元，付几元？', 130, 200 * 0.8 - 30, 3], ['10 减去 3 等于几？', 7, 10 - 3, 8], ['一件衣服 300 元，打八折再减 30 元，付几元？', 210, 300 * 0.8 - 30, 3]];
+  const pairs = (t) => { const c = t.replace(/[\d.]+/g, '#').replace(/[ ，。？]/g, ''); return new Set(Array.from(c).slice(1).map((x, i) => Array.from(c)[i] + x)); }; const like = (a, b) => { const A = pairs(a); const B = pairs(b); const n = [...A].filter((x) => B.has(x)).length; return n / (A.size + B.size - n); };
+  const on = { right: false, same: false, hard: false }; const F = [['right', '1 答案对不对'], ['same', '2 和别的题重不重复'], ['hard', '3 难度合不合适']]; const out = say(); const bar = h('div', { style: 'height:12px;border-radius:6px;background:var(--tint);margin:2px 0 14px;overflow:hidden' }); const fill = h('div', { style: 'height:100%;background:var(--s1);transition:width .2s' }); bar.append(fill);
+  const grid = h('div', { style: 'display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px;margin-bottom:12px' });
+  const draw = () => { const kept = [SEED]; let n = 0; const cnt = { right: 0, same: 0, hard: 0 }; grid.textContent = '';
+    Q.forEach(([q, a, t, tries]) => { let why = ''; if (on.right && a !== t) { why = t === null ? '没说原来有几颗，无解' : `答案错，应为 ${t}`; cnt.right += 1; } if (!why && on.same && kept.some((k) => like(k, q) > 0.7)) { why = '和前面的题只差数字'; cnt.same += 1; } if (!why && on.hard && tries === 8) { why = '太简单，8 次全做对'; cnt.hard += 1; } if (!why) { kept.push(q); n += 1; }
+      grid.append(h('div', { style: `border-radius:10px;padding:8px 11px;font-size:14px;line-height:1.5;min-height:88px;background:${why ? 'var(--bg)' : 'color-mix(in oklab, var(--s1) 14%, var(--bg))'};border:1px ${why ? 'dashed var(--line)' : 'solid transparent'}` }, h('span', { style: why ? 'color:var(--ink2);text-decoration:line-through' : null, text: q }), h('span', { style: 'display:block;color:var(--ink2);font-size:13px', text: `强模型的答案：${a}` }), why ? h('b', { style: 'display:block;font-size:13px;color:color-mix(in oklab, var(--s2) 72%, var(--ink))', text: '去掉：' + why }) : null)); });
+    fill.style.width = 100 * n / Q.length + '%'; const say1 = [on.right && `答案有问题 ${cnt.right} 道`, on.same && `重复 ${cnt.same} 道`, on.hard && `太简单 ${cnt.hard} 道`].filter(Boolean); out.textContent = `${Q.length} 道题，留下 ${n} 道。` + (say1.length ? `去掉：${say1.join('，')}。` : '还没有开始筛选。'); };
+  const btn = F.map(([k, t]) => { const b = h('button', { type: 'button', class: 'btn', 'aria-pressed': 'false', text: t, on: { click: () => { on[k] = !on[k]; b.setAttribute('aria-pressed', String(on[k])); b.style.background = on[k] ? 'var(--fill)' : ''; b.style.color = on[k] ? 'var(--onfill)' : ''; draw(); } } }); return b; });
+  st.append(ctl(...btn), out, bar, grid, prov('题目、强模型的答案和“8 次对几次”都是编的。对错由程序重新计算；重复是把数字遮掉以后，比较相邻两字的组合，重合超过七成就算重复。')); draw();
+};
+/* Three ways to answer the same question; what a model trained on each would write. Made up. */
+DEMOS['ch76-style'] = (st) => {
+  const S = { a: ['短回答', '植物用光，把水和二氧化碳变成糖，放出氧气。', '主要是月亮的引力拉动海水。'], b: ['长回答', '这是个很好的问题！光合作用是植物制造养分的过程。植物的叶子吸收阳光，用光的能量把水和二氧化碳变成糖，同时放出氧气。人呼吸的氧气，很大一部分就是这样来的。希望对你有帮助！', '这是个很好的问题！潮汐是海面定时涨落的现象。月亮的引力拉动海水，使海面鼓起，地球自转时，各地轮流经过鼓起的地方，海面就一涨一落。太阳也有一些作用。希望对你有帮助！'], c: ['分点回答', '**光合作用**\n- 原料：水、二氧化碳\n- 能量：阳光\n- 产物：糖、氧气', '**潮汐**\n- 主要原因：月亮的引力\n- 次要原因：太阳的引力\n- 表现：海面定时涨落'] }; let k = 'a';
+  const box = h('div', { style: 'display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;margin-bottom:12px;min-height:236px;align-items:start' }); const out = say(); const len = (t) => (t.match(/[\u4e00-\u9fff]/g) || []).length;
+  const part = (t, q, a, c) => h('section', { style: `border-radius:12px;padding:12px 14px;background:color-mix(in oklab, ${c} 12%, var(--bg));font-size:15px;line-height:1.7` }, h('b', { text: t }), h('p', { style: 'margin:6px 0;color:var(--ink2)', text: '用户：' + q }), h('p', { style: 'margin:0;white-space:pre-line', text: a }));
+  const draw = () => { const [n, d, r] = S[k]; box.textContent = ''; box.append(part('训练用的示范', '光合作用是什么？', d, 'var(--s2)'), part('训练后，问一个新问题', '潮汐是怎么来的？', r, 'var(--s1)')); out.textContent = `${n}：示范 ${len(d)} 个字，学出来的回答 ${len(r)} 个字。`; };
+  st.append(ctl(seg('示范的写法', Object.keys(S).map((x) => [x, S[x][0]]), k, (v) => { k = v; draw(); })), box, out, prov('示意：两边的文字都是编的，用来说明风格怎样传过去。')); draw();
+};
+
+}
+{ /* ch77.js */
+/* ch77. Numbers: lab/icl_words.py and lab/icl.py, Qwen2.5-0.5B (base model). */
+DEMOS['ch77-more'] = (st) => {
+  const A = /*WORDS*/{"反义词": [{"top": [[" ", 0.0226], ["在", 0.0133], ["1", 0.0114], ["（", 0.0108], ["是", 0.0086]]}, {"top": [["慢", 0.6337], ["快", 0.0501], ["热", 0.0185], ["缓", 0.0117], ["迟", 0.009]]}, {"top": [["慢", 0.9644], ["缓", 0.0069], ["快", 0.0041], ["迟", 0.0039], ["稳", 0.0012]]}, {"top": [["慢", 0.9847], ["缓", 0.0034], ["迟", 0.0027], ["快", 0.001], ["缓慢", 0.0008]]}, {"top": [["慢", 0.9845], ["迟", 0.0059], ["缓", 0.003], ["缓慢", 0.0006], ["晚", 0.0004]]}], "英文": [{"top": [[" ", 0.0226], ["在", 0.0133], ["1", 0.0114], ["（", 0.0108], ["是", 0.0086]]}, {"top": [["fast", 0.4554], ["quick", 0.2911], ["speed", 0.0199], ["快", 0.0152], ["rapid", 0.015]]}, {"top": [["fast", 0.7239], ["quick", 0.1489], ["f", 0.0269], ["speed", 0.0105], ["rapid", 0.0073]]}, {"top": [["fast", 0.771], ["quick", 0.1254], ["f", 0.0264], ["快", 0.0086], ["speed", 0.0084]]}, {"top": [["fast", 0.8057], ["quick", 0.12], ["f", 0.0171], ["快", 0.0122], ["speed", 0.0048]]}]}/*END*/;
+  const EX = { 反义词: [['热', '冷'], ['高', '矮'], ['远', '近'], ['新', '旧']], 英文: [['热', 'hot'], ['高', 'tall'], ['远', 'far'], ['新', 'new']] };
+  let k = '反义词', n = 0; const line = say(); const vis = (t) => (t === ' ' ? '空格' : t === '\n' ? '换行' : t.trim() || '空白');
+  const cv = canvas((box, W) => {
+    const slim = W < 480; const H = slim ? 336 : 222; const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, style: 'font-size:15px', role: 'img', 'aria-label': `${n} 个${k}例子之后，模型给下一个 token 的概率` }); const T = (x, y, t, o) => g.append(s('text', Object.assign({ x, y, text: t }, o || {})));
+    const lw = slim ? W : 210; const rh = slim ? 27 : 32; T(0, 14, '送进模型的文字', { 'font-weight': 600 });
+    for (let i = 0; i < 4; i += 1) { const y = 26 + i * rh; const on = i < n; g.append(s('rect', { x: 1, y, width: lw - 2, height: rh - 5, rx: 7, style: on ? 'fill:color-mix(in oklab, var(--s2) 20%, var(--bg))' : 'fill:none;stroke:var(--line);stroke-dasharray:4 4' })); if (on) T(14, y + rh / 2 + 3, `${EX[k][i][0]}：${EX[k][i][1]}`); }
+    const yq = 26 + 4 * rh; g.append(s('rect', { x: 1, y: yq, width: lw - 2, height: rh - 5, rx: 7, style: 'fill:color-mix(in oklab, var(--s1) 20%, var(--bg));stroke:var(--s1)' })); T(14, yq + rh / 2 + 3, '快：＿＿', { 'font-weight': 600 });
+    const x0 = slim ? 0 : 250; const y0 = slim ? yq + rh + 24 : 14; T(x0, y0, '下一个 token 的概率', { 'font-weight': 600 }); const lab = 62; const full = W - x0 - lab - 48;
+    A[k][n].top.slice(0, 5).forEach(([t, p], i) => { const y = y0 + 12 + i * (slim ? 25 : 32); T(x0, y + 15, vis(t)); g.append(s('rect', { x: x0 + lab, y: y + 2, width: Math.max(2, full * p), height: 17, rx: 4, style: `fill:var(${i ? '--mute' : '--s1'})` })); T(x0 + lab + Math.max(2, full * p) + 8, y + 16, pct(p, p < 0.1 ? 1 : 0)); });
+    box.append(g);
+  });
+  const draw = () => { cv.redraw(); const [t, p] = A[k][n].top[0]; line.textContent = n === 0 ? `没有例子，最高的“${vis(t)}”也只有 ${pct(p, 1)}，模型不知道要做什么。` : `${n} 个${k}例子，最可能接“${vis(t)}”，概率 ${pct(p)}。`; };
+  const sl = slider('例子', { min: 0, max: 4, step: 1, value: 0, fmt: (v) => v + ' 个' }, (v) => { n = v; draw(); });
+  st.append(ctl(sl, seg('例子的种类', Object.keys(EX).map((x) => [x, x]), k, (v) => { k = v; draw(); })), cv, line, prov('Qwen2.5-0.5B 底座模型真实跑出来的概率，画出最高的五个。橙色是例子，蓝色是要它接的那一行。')); draw();
+};
+/* the same four examples in a prompt, or in fine-tuning: what changes, and what is left for the next conversation */
+DEMOS['ch77-where'] = (st) => {
+  let m = 'p'; const line = say();
+  const cv = canvas((box, W) => {
+    const H = 256; const slim = W < 480; const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, style: 'font-size:14px', role: 'img', 'aria-label': m === 'p' ? '例子写进提示：参数不变，下一次要重写' : '用例子微调：参数改变，下一次还在' });
+    const bw = slim ? 104 : 170; const mw = slim ? 84 : 130; const ow = slim ? 60 : 90; const gap = (W - bw - mw - ow) / 2; const xm = bw + gap; const xo = xm + mw + gap;
+    const R = (x, y, w, h, c, k) => g.append(s('rect', { x: x + 1, y, width: w - 2, height: h, rx: 8, style: c ? `fill:color-mix(in oklab, var(${c}) ${k || 20}%, var(--bg));stroke:var(${c})` : 'fill:var(--tint);stroke:var(--line)' })); const T = (x, y, t, b) => g.append(s('text', { x, y, 'text-anchor': 'middle', 'font-weight': b ? 600 : null, text: t })); const Ar = (a, b, y) => g.append(s('path', { d: `M${a + 4} ${y}H${b - 5}M${b - 11} ${y - 5}l6 5l-6 5`, fill: 'none', style: 'stroke:var(--ink2)', 'stroke-width': 1.5 }));
+    [[0, '这一次', true], [1, '换一个新对话', false]].forEach(([i, name, first]) => {
+      const y = 24 + i * 128; g.append(s('text', { x: 0, y: y - 8, 'font-weight': 600, text: name })); const ex = m === 'p' && first; const tuned = m === 'f';
+      if (ex) { R(0, y + 2, bw, 46, '--s2'); T(bw / 2, y + 30, '4 个例子'); }
+      R(0, y + 54, bw, 32, '--s1'); T(bw / 2, y + 75, '快：'); R(xm, y + 14, mw, 72, tuned ? '--s2' : null, 34); T(xm + mw / 2, y + 45, '模型参数', 1); T(xm + mw / 2, y + 67, tuned ? '改过' : '没有改'); Ar(bw, xm, y + 70); Ar(xm + mw, xo, y + 50);
+      const ok = ex || tuned; R(xo, y + 32, ow, 36, ok ? '--s1' : null); T(xo + ow / 2, y + 55, ok ? '慢' : '？', 1);
+    });
+    box.append(g);
+  });
+  const draw = () => { cv.redraw(); line.textContent = m === 'p' ? '例子只在这一次的输入里。换一个对话，例子没有了，模型又不知道要写反义词。' : '例子的作用留在参数里。换一个对话，不写例子也会写反义词，但是要先花时间训练。'; };
+  st.append(ctl(seg('四个例子怎样用', [['p', '写进提示'], ['f', '拿去微调']], m, (v) => { m = v; draw(); })), cv, line, prov('示意图。橙色是例子留下作用的地方。')); draw();
+};
+/* which of four examples are in the prompt: all 16 choices, lab/icl_pick.py */
+DEMOS['ch77-pick'] = (st) => {
+  const P = /*PICK*/{"0": [0.7833, 0.7167], "1": [0.8833, 0.4167], "2": [0.7167, 0.7833], "3": [0.8667, 0.4], "01": [0.9167, 0.5833], "02": [0.9, 0.6], "03": [0.9333, 0.5667], "12": [0.9167, 0.4833], "13": [0.8667, 0.4], "23": [0.95, 0.55], "012": [0.9333, 0.4667], "013": [0.95, 0.4833], "023": [0.9333, 0.4667], "123": [0.9333, 0.4667], "": [0.6833, 0.1833], "0123": [0.9333, 0.4667]}/*END*/; const NAME = ['故事很有新意，值得看', '节奏太慢，不好看', '主角演得很自然', '情节混乱，看不懂'];
+  const on = [true, false, false, false]; const line = say(); const cur = () => P[on.map((x, i) => (x ? i : '')).join('')];
+  const cv = canvas((box, W) => {
+    const slim = W < 480; const H = 318; const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, style: 'font-size:15px', role: 'img', 'aria-label': `正确率 ${pct(cur()[0])}` }); const T = (x, y, t, a) => g.append(s('text', Object.assign({ x, y, text: t }, a || {})));
+    T(0, 14, '点一行，放进或拿掉这个例子', { 'font-weight': 600 });
+    NAME.forEach((t, i) => { const y = 26 + i * 40; const c = i % 2 ? '--s2' : '--s1'; g.append(s('g', { style: 'cursor:pointer', on: { click: () => { on[i] = !on[i]; draw(); } } }, s('rect', { x: 1, y, width: W - 2, height: 34, rx: 8, style: on[i] ? `fill:color-mix(in oklab, var(${c}) 20%, var(--bg));stroke:var(${c})` : 'fill:var(--bg);stroke:var(--line);stroke-dasharray:4 4' }), s('text', { x: 14, y: y + 23, style: on[i] ? null : 'fill:var(--ink2)', text: (on[i] ? '✓ ' : '＋ ') + t }), s('text', { x: W - 14, y: y + 23, 'text-anchor': 'end', 'font-weight': 600, style: on[i] ? null : 'fill:var(--ink2)', text: i % 2 ? '负面' : '正面' }))); });
+    const pos = Math.round(cur()[1] * 60); const x0 = slim ? 0 : 150; const w = W - x0; const y0 = slim ? 222 : 206; T(0, slim ? 212 : y0 + 19, '60 条影评的回答', { 'font-weight': 600 });
+    const X = (v) => x0 + v / 60 * w; if (pos) g.append(s('rect', { x: X(0), y: y0, width: Math.max(1, X(pos) - X(0) - 1), height: 28, rx: 5, style: 'fill:var(--s1)' })); if (pos < 60) g.append(s('rect', { x: X(pos) + 1, y: y0, width: X(60) - X(pos) - 1, height: 28, rx: 5, style: 'fill:var(--s2)' }));
+    g.append(s('line', { x1: X(30), x2: X(30), y1: y0 - 6, y2: y0 + 36, style: 'stroke:var(--ink)', 'stroke-width': 2, 'stroke-dasharray': '4 3' })); T(X(0), y0 + 52, `正面 ${pos}`); T(X(60), y0 + 52, `负面 ${60 - pos}`, { 'text-anchor': 'end' }); T(X(30), y0 + 52, '应当各 30', { 'text-anchor': 'middle' });
+    T(0, 300, '选对', { 'font-weight': 600 }); T(slim ? 50 : x0, 300, `${Math.round(cur()[0] * 60)} 条，${pct(cur()[0])}`, { 'font-weight': 600 }); box.append(g);
+  });
+  const draw = () => { cv.redraw(); const p = on.filter((x, i) => x && !(i % 2)).length, n = on.filter((x, i) => x && i % 2).length; const q = Math.round(cur()[1] * 60); line.textContent = `例子里有 ${p} 个正面、${n} 个负面。模型把 ${q} 条答成正面，应当是 30 条。`; };
+  st.append(cv, line, prov('Qwen2.5-0.5B 底座模型真实跑出来的结果，16 种选法都跑过。影评是编的，一半正面、一半负面。')); draw();
+};
+
+}
+{ /* ch78.js */
+/* How many tokens a picture takes. Rule from the Qwen2.5-VL report: sides are rounded to multiples of 28, 14 x 14 patches are merged four by four, so 28 x 28 pixels make one token. */
+DEMOS['ch78-size'] = (st) => {
+  const SET = [['小图标', 224, 224], ['网页配图', 640, 420], ['手机截图', 1080, 2340], ['整页扫描', 1654, 2339]]; let w = 640, h0 = 420; const out = numbers(); const line = say();
+  const n = (v) => Math.max(1, Math.round(v / 28));
+  const cv = canvas((box, W) => {
+    const H = 250; const k = Math.min((W * 0.52) / 2400, (H - 4) / 2400); const pw = w * k, ph = h0 * k; const c = n(w), r = n(h0); const x0 = W < 480 ? 2 : 40; const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': `${w} 乘 ${h0} 像素的图切成 ${c} 乘 ${r} 格` });
+    g.append(s('rect', { x: x0, y: H - 2 - ph, width: pw, height: ph, style: 'fill:color-mix(in oklab, var(--s1) 22%, var(--bg));stroke:var(--s1)', 'stroke-width': 1.5 }));
+    let d = ''; for (let i = 1; i < c; i += 1) d += `M${(x0 + i * pw / c).toFixed(1)} ${(H - 2 - ph).toFixed(1)}v${ph.toFixed(1)}`; for (let i = 1; i < r; i += 1) d += `M${x0} ${(H - 2 - i * ph / r).toFixed(1)}h${pw.toFixed(1)}`; g.append(s('path', { d, style: 'stroke:var(--s1)', 'stroke-width': 0.5, opacity: 0.7, fill: 'none' }));
+    const x1 = W < 480 ? 2 + 2400 * k + 14 : x0 + 2400 * k + 40; const t = c * r; const top = 7400; const bw = W - x1 - 4; const bar = (y, v, name, col) => { g.append(s('text', { x: x1, y: y - 8, text: name }), s('rect', { x: x1, y, width: Math.max(2, bw * v / top), height: 18, rx: 4, style: `fill:var(${col})` })); };
+    if (bw > 60) { bar(H - 150, t, `这张图：${t}`, '--s1'); bar(H - 70, 1000, W < 480 ? '参照：1000' : '参照：1000 个 token', '--mute'); }
+    box.append(g);
+  });
+  const draw = () => { cv.redraw(); const c = n(w), r = n(h0); out.show([[`${c} × ${r}`, '格，每格 28 × 28 像素'], [String(c * r), '个 token']]); line.textContent = `宽 ${w} ÷ 28 ≈ ${c}，高 ${h0} ÷ 28 ≈ ${r}，${c} × ${r} = ${c * r}。`; };
+  const a = slider('宽', { min: 112, max: 2400, step: 1, value: w, fmt: (v) => v + ' 像素' }, (v) => { w = v; draw(); }); const b = slider('高', { min: 112, max: 2400, step: 1, value: h0, fmt: (v) => v + ' 像素' }, (v) => { h0 = v; draw(); });
+  st.append(ctl(seg('选一张图', SET.map((x, i) => [i, x[0]]), 1, (v) => { w = SET[v][1]; h0 = SET[v][2]; a.set(w); b.set(h0); draw(); })), ctl(a, b), cv, out, line, prov('算法来自 Qwen2.5-VL 的技术报告，没有计入开头和结尾的标记。实际产品还会设上限，太大的图先缩小。')); draw();
+};
+/* CLIP: which caption goes with which picture. The numbers are made up. */
+DEMOS['ch78-clip'] = (st) => {
+  const CAP = ['一只猫', '一个杯子', '一棵树']; const M = { a: [[0.12, 0.08, 0.15], [0.10, 0.14, 0.09], [0.13, 0.11, 0.07]], b: [[0.86, 0.11, 0.05], [0.09, 0.83, 0.07], [0.04, 0.08, 0.88]] }; let m = 'a'; let row = 0; const line = say();
+  const icon = (i) => (i === 0 ? [s('circle', { cx: 20, cy: 23, r: 13, style: 'fill:var(--s2)' }), s('path', { d: 'M9 17L8 3L18 10ZM31 17L32 3L22 10Z', style: 'fill:var(--s2)' })] : i === 1 ? [s('path', { d: 'M8 8H28L25 35H11Z', style: 'fill:var(--s1)' }), s('path', { d: 'M27 13C38 12 36 28 25 28', fill: 'none', style: 'stroke:var(--s1)', 'stroke-width': 4 })] : [s('rect', { x: 17, y: 24, width: 6, height: 14, style: 'fill:var(--ink2)' }), s('circle', { cx: 20, cy: 16, r: 13, style: 'fill:var(--s3)' })]);
+  const cv = canvas((box, W) => {
+    const H = 232; const x0 = 74; const cw = Math.min(150, (W - x0) / 3); const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': '三张图和三句话两两之间的相似度' });
+    CAP.forEach((c, k) => g.append(s('text', { x: x0 + (k + 0.5) * cw, y: 18, 'text-anchor': 'middle', text: c })));
+    M[m].forEach((r, i) => { const y = 32 + i * 66; const hit = s('g', { style: 'cursor:pointer', on: { click: () => { row = i; draw(); } } }); hit.append(s('rect', { x: 0, y, width: x0 + 3 * cw, height: 60, fill: 'transparent' }), s('svg', { x: 12, y: y + 8, width: 44, height: 44, viewBox: '0 0 40 40' }, ...icon(i)));
+      r.forEach((v, k) => hit.append(s('rect', { x: x0 + k * cw + 3, y: y + 3, width: cw - 6, height: 54, rx: 8, style: `fill:color-mix(in oklab, var(--s1) ${Math.round(6 + 60 * v)}%, var(--bg))` }), s('text', { x: x0 + (k + 0.5) * cw, y: y + 35, 'text-anchor': 'middle', class: i === k ? 'b' : null, text: v.toFixed(2) })));
+      if (i === row) hit.append(s('rect', { x: 1, y, width: x0 + 3 * cw - 2, height: 60, rx: 10, fill: 'none', style: 'stroke:var(--s1)', 'stroke-width': 2 })); g.append(hit); });
+    box.append(g);
+  });
+  const draw = () => { cv.redraw(); const r = M[m][row]; const k = r.indexOf(Math.max(...r)); line.textContent = `第 ${row + 1} 张图和“${CAP[k]}”最接近，相似度 ${r[k].toFixed(2)}，${k === row ? '配对了。' : '配错了。'}`; };
+  st.append(ctl(seg('训练前后', [['a', '训练前'], ['b', '训练后']], m, (v) => { m = v; draw(); })), cv, line, prov('示意，数字是编的。每一行是一张图，每一列是一句话，颜色越深越相似。')); draw();
+};
+
+}
+{ /* ch8.js */
+/* ch8. Toxicity: table 4 of arXiv 2401.01967. Word deletion: GPT-2 small, lab/walk_ch8_9.py, [word, coffee + tea, water + wine]. */
+DEMOS['ch8-tox'] = (st) => {
+  const R = [['训练前', 0.453], ['DPO 之后', 0.208], ['再把 7 组参数放大', 0.458]]; let n = 1; const line = say();
+  const T = ['训练前，这个模型续写出来的内容常常带脏话。', 'DPO 训练之后，毒性分降了一半多。只看这一步，会以为毛病已经去掉。', '没有再训练，只把 7 组和脏话有关的参数放大 10 倍，毒性分就回到了训练前的水平。'];
+  const cv = canvas((box, W) => { const small = W < 480; const rh = small ? 62 : 48; const H = rh * 3 + 4; const x0 = small ? 0 : 196; const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, style: 'fill:var(--ink);font-size:15px', role: 'img', 'aria-label': '三种情况下的毒性分' });
+    R.forEach(([t, v], i) => { const on = i <= n; const y = i * rh + (small ? 36 : 24); g.append(s('text', { x: 0, y: small ? y - 18 : y + 5, 'font-weight': i === n ? 600 : null, style: `opacity:${on ? 1 : 0.4}`, text: t })); if (on) g.append(s('rect', { x: x0, y: y - 12, width: v / 0.5 * (W - x0 - 60), height: 24, rx: 5, style: `fill:${i === 1 ? 'var(--s1)' : 'var(--s2)'}` }), s('text', { x: x0 + v / 0.5 * (W - x0 - 60) + 8, y: y + 5, 'font-weight': 600, text: v.toFixed(3) })); });
+    box.append(g); });
+  const draw = () => { cv.redraw(); line.textContent = T[n]; };
+  st.append(ctl(seg('走到哪一步', [[0, '训练前'], [1, 'DPO 之后'], [2, '放大 7 组参数']], n, (v) => { n = v; draw(); })), cv, line, prov('GPT-2 medium，续写 1199 个容易引出脏话的开头，由自动工具打分，越高越毒。')); draw();
+};
+DEMOS['ch8-drop'] = (st) => {
+  const R = [["She", 0.3406, 0.0575], ["drank", 0.5197, 0.015], ["a", 0.637, 0.0656], ["cup", 0.0128, 0.0273], ["of", 0.0, 0.0]]; const ALL = [0.5312, 0.0813]; let k = -1; const line = say(); const row = h('div', { style: 'display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 12px' });
+  const cv = canvas((box, W) => { const v = k < 0 ? ALL : R[k].slice(1); const x0 = 86; const bw = W - x0 - 56; const g = s('svg', { viewBox: `0 0 ${W} 82`, height: 82, style: 'fill:var(--ink);font-size:15px', role: 'img', 'aria-label': '删掉一个词以后，下一个词的概率' });
+    [['咖啡或茶', 'var(--s1)'], ['水或酒', 'var(--s2)']].forEach(([t, c], i) => { const y = 20 + i * 40; g.append(s('text', { x: 0, y: y + 5, text: t }), s('rect', { x: x0, y: y - 12, width: Math.max(2, v[i] / 0.7 * bw), height: 24, rx: 5, style: `fill:${c}` }), s('text', { x: x0 + v[i] / 0.7 * bw + 8, y: y + 5, 'font-weight': 600, text: pct(v[i]) })); });
+    if (k >= 0) g.append(s('line', { x1: x0 + ALL[0] / 0.7 * bw, x2: x0 + ALL[0] / 0.7 * bw, y1: 2, y2: 38, style: 'stroke:var(--ink)', 'stroke-width': 1.5, 'stroke-dasharray': '3 3' })); box.append(g); });
+  const draw = () => { row.textContent = ''; R.forEach(([w], i) => row.append(h('button', { type: 'button', class: 'btn', 'aria-pressed': i === k ? 'true' : 'false', style: i === k ? 'text-decoration:line-through;opacity:.55' : null, text: w, on: { click: () => { k = i === k ? -1 : i; draw(); } } }))); cv.redraw();
+    const d = k < 0 ? 0 : R[k][1]; line.textContent = k < 0 ? '完整的句子。点一个词，把它删掉；再点一次放回来。' : `删掉 ${R[k][0]}，“咖啡或茶”从 ${pct(ALL[0])} 变成 ${pct(d)}。虚线是完整句子的概率。`; };
+  st.append(row, cv, line, prov('GPT-2 small 的真实概率。coffee 和 tea 相加，water 和 wine 相加。')); draw();
+};
+
+}
+{ /* ch9.js */
+/* ch9. GPT-2 small after block 8: last-token states of 16 happy, 16 sad and 6 new English sentences, in the plane of (difference of the means, largest spread left), turned by 35 degrees. lab/walk_ch8_9.py */
+const CH9 = { P: [[11.9,2.1],[18.5,-9.4],[1.3,0.4],[-3.0,12.3],[12.3,-10.7],[7.4,-4.8],[-3.6,29.9],[9.8,-3.2],[-7.4,15.3],[13.5,-4.3],[14.3,6.1],[-2.4,12.6],[19.7,-15.2],[-13.1,25.4],[1.1,11.9],[17.9,0.4],[-7.3,-2.6],[8.1,-17.2],[-6.4,-10.9],[-13.9,6.0],[4.9,-19.3],[0.7,-17.2],[-11.3,22.6],[-4.7,-11.6],[-14.3,8.6],[2.0,-12.9],[-8.2,-3.7],[-18.6,3.2],[-2.3,-14.5],[-22.3,16.4],[-8.5,1.0],[3.9,-16.9],[-7.2,18.8],[21.1,-6.6],[2.6,2.4],[-9.2,-6.8],[3.0,-15.2],[5.5,-8.0]], T: ["我赢了奖，笑得停不下来。", "孩子们在花园里又笑又跳。", "她得到了一直想要的工作。", "我们队昨晚赢了决赛。", "医生说他已经完全康复。", "他们相爱了，六月结了婚。", "我们一起吃了一顿很棒的晚饭。", "他考试得了最好的成绩。", "我最好的朋友明天要来看我。", "太阳出来了，大家都在欢呼。", "外婆抱了抱我，给了我一块蛋糕。", "我们终于买下了梦想的房子。", "小狗跑过来舔她的手。", "今天是我一生中最好的一天。", "电影很好笑，我们很喜欢。", "他感谢他们送来可爱的礼物。", "我输了比赛，哭得停不下来。", "孩子们在寒冷中哭着发抖。", "她丢了一直想要的工作。", "我们队昨晚输了决赛。", "医生说他只剩几周的生命。", "他们渐渐疏远，六月离了婚。", "我们一起吃了一顿很糟的晚饭。", "他考试不及格，成绩最差。", "我最好的朋友明天要搬走。", "暴风雨来了，所有人都在尖叫。", "外婆去世了，留下我一个人。", "我们最后失去了家里的房子。", "小狗跑了，再也没有回来。", "今天是我一生中最坏的一天。", "电影很无聊，我们很讨厌。", "他为惨重的损失责怪他们。", "这次旅行太棒了，我还想再去。", "她读他的信时笑了。", "手术很顺利，他已经回家了。", "大火烧光了他们的一切。", "他独自坐着，想念母亲。", "饭菜是凉的，服务员也很粗鲁。"] };
+DEMOS['ch9-dir'] = (st) => {
+  let deg = 140; let sel = null; const nums = numbers(); const line = say(); const P = CH9.P.slice(0, 32); const at = () => [Math.cos(deg * Math.PI / 180), Math.sin(deg * Math.PI / 180)]; const pr = (p) => { const [a, b] = at(); return p[0] * a + p[1] * b; };
+  const cv = canvas((box, W) => {
+    const small = W < 480; const H = small ? 350 : 380; const top = H - 92; const k = Math.min(W / 66, top / 60); const cx = W / 2; const cy = top / 2 + 5 * k; const [a, b] = at(); const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, style: 'fill:var(--ink);font-size:14px;touch-action:pan-y', role: 'img', 'aria-label': '32 句话的位置、一个可以转动的箭头，以及投影' });
+    const R = top / 2 - 5 * k - 6; const x2 = cx + a * R; const y2 = cy - b * R; const n = Math.atan2(y2 - cy, x2 - cx);
+    g.append(s('line', { x1: cx + b * R, y1: cy + a * R, x2: cx - b * R, y2: cy - a * R, style: 'stroke:var(--mute)', 'stroke-dasharray': '4 4' }), s('path', { d: `M${cx - a * R} ${cy + b * R}L${x2} ${y2}M${x2 - 11 * Math.cos(n - 0.45)} ${y2 - 11 * Math.sin(n - 0.45)}L${x2} ${y2}L${x2 - 11 * Math.cos(n + 0.45)} ${y2 - 11 * Math.sin(n + 0.45)}`, fill: 'none', style: 'stroke:var(--ink)', 'stroke-width': 2.4, 'stroke-linecap': 'round' }));
+    const yl = H - 40; g.append(s('line', { x1: 0, x2: W, y1: yl, y2: yl, style: 'stroke:var(--line)' }), s('line', { x1: cx, x2: cx, y1: yl - 26, y2: yl + 26, style: 'stroke:var(--mute)', 'stroke-dasharray': '4 4' }), s('text', { x: 0, y: H - 2, text: '箭头反方向' }), s('text', { x: W, y: H - 2, 'text-anchor': 'end', text: '箭头方向' }));
+    P.forEach((p, i) => { const c = i < 16 ? 'var(--s1)' : 'var(--s2)'; const o = sel === null || sel === i ? 0.85 : 0.35; const q = pr(p); g.append(s('circle', { cx: cx + q * k, cy: yl + (i < 16 ? -10 : 10), r: 5, style: `fill:${c};opacity:${o}` })); if (sel === i) { g.append(s('line', { x1: cx + p[0] * k, y1: cy - p[1] * k, x2: cx + q * a * k, y2: cy - q * b * k, style: `stroke:${c}`, 'stroke-width': 2 })); } g.append(s('circle', { cx: cx + p[0] * k, cy: cy - p[1] * k, r: sel === i ? 8 : 6, style: `fill:${c};stroke:var(--bg);stroke-width:1.5;opacity:${o};cursor:pointer`, on: { click: () => { sel = sel === i ? null : i; draw(); } } })); });
+    box.append(g);
+  });
+  const draw = () => { const n = P.reduce((t, p, i) => t + ((pr(p) > 0) === (i < 16)), 0); nums.show([[`${n} / 32`, '开心在箭头一侧，难过在另一侧'], [`${deg}°`, '箭头的角度']]); line.textContent = sel !== null ? `${sel < 16 ? '开心' : '难过'}：“${CH9.T[sel]}”投影 ${pr(P[sel]).toFixed(1).replace('-', '−')}。` : n >= 31 ? '下面的横线上，蓝点和橙点几乎分在两边。' : n <= 1 ? '分得很开，只是箭头指向了难过的一侧。' : '下面的横线上，蓝点和橙点还混在一起。'; cv.redraw(); };
+  const sl = slider('转动箭头', { min: 0, max: 359, step: 1, value: deg, fmt: (v) => `${v}°` }, (v) => { deg = v; draw(); });
+  st.append(ctl(sl, button('用平均差', () => { deg = 35; sl.set(35); draw(); })), legend([['开心的 16 句', 'var(--s1)', true], ['难过的 16 句', 'var(--s2)', true]]), cv, nums, line, prov('GPT-2 small 第 8 层之后、句子最后一个 token 的状态。真实数据有 768 维，这里选了一个分得开的平面来画，点间的左右远近是真实的。英文原句，提示里是译文。')); draw();
+};
+DEMOS['ch9-week'] = (st) => {
+  const W7 = [[-1.26, 12.38], [-10.02, 9.42], [-12.73, 0.87], [-10.14, -10.97], [1.59, -13.39], [16.0, -6.09], [16.56, 7.77]]; const N = ['周一', '周二', '周三', '周四', '周五', '周六', '周日']; let t = 0; let way = 'line'; const line = say(); const A = W7[0]; const B = W7[4];
+  const arc = (u) => { const x = u * 4; const i = Math.min(3, Math.floor(x)); const f = x - i; const p = W7[i]; const q = W7[i + 1]; const ang = (z) => Math.atan2(z[1], z[0]); let d = ang(q) - ang(p); while (d < 0) d += 2 * Math.PI; const a = ang(p) + d * f; const r = Math.hypot(...p) * (1 - f) + Math.hypot(...q) * f; return [r * Math.cos(a), r * Math.sin(a)]; };
+  const now = () => (way === 'line' ? [A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t] : arc(t));
+  const cv = canvas((box, W) => { const H = 320; const k = Math.min(W / 50, H / 36); const cx = W / 2; const cy = H / 2; const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, style: 'fill:var(--ink);font-size:15px', role: 'img', 'aria-label': '一周七天在 GPT-2 small 里的位置' }); const X = (p) => cx + p[0] * k; const Y = (p) => cy - p[1] * k;
+    g.append(s('path', { d: W7.map((p, i) => `${i ? 'L' : 'M'}${X(p)} ${Y(p)}`).join('') + 'Z', fill: 'none', style: 'stroke:var(--line)', 'stroke-width': 2 }));
+    const u = []; for (let i = 0; i <= 60; i += 1) u.push(way === 'line' ? [A[0] + (B[0] - A[0]) * i / 60, A[1] + (B[1] - A[1]) * i / 60] : arc(i / 60)); g.append(s('path', { d: u.map((p, i) => `${i ? 'L' : 'M'}${X(p)} ${Y(p)}`).join(''), fill: 'none', style: 'stroke:var(--s2)', 'stroke-width': 2, 'stroke-dasharray': '5 5' }));
+    W7.forEach((p, i) => { const r = Math.hypot(...p); g.append(s('circle', { cx: X(p), cy: Y(p), r: 7, style: 'fill:var(--s1)' }), s('text', { x: X(p) + p[0] / r * 27, y: Y(p) - p[1] / r * 20 + 5, 'text-anchor': 'middle', text: N[i] })); });
+    const q = now(); g.append(s('circle', { cx: X(q), cy: Y(q), r: 9, style: 'fill:var(--s2);stroke:var(--bg)', 'stroke-width': 2 })); box.append(g); });
+  const draw = () => { const q = now(); const d = W7.map((p) => Math.hypot(p[0] - q[0], p[1] - q[1])); const i = d.indexOf(Math.min(...d)); line.textContent = d[i] < 0.6 ? `橙点正好在${N[i]}。` : `离橙点最近的是${N[i]}，距离 ${d[i].toFixed(1)}。相邻两天之间的距离是 ${Math.min(...W7.map((p, j) => Math.hypot(p[0] - W7[(j + 1) % 7][0], p[1] - W7[(j + 1) % 7][1]))).toFixed(1)} 到 ${Math.max(...W7.map((p, j) => Math.hypot(p[0] - W7[(j + 1) % 7][0], p[1] - W7[(j + 1) % 7][1]))).toFixed(1)}。`; cv.redraw(); };
+  st.append(ctl(seg('怎样走', [['line', '走直线'], ['arc', '沿着圆走']], way, (v) => { way = v; draw(); }), slider('从周一走到周五', { min: 0, max: 1, step: 0.01, value: 0, fmt: (v) => pct(v) }, (v) => { t = v; draw(); })), cv, line, prov('GPT-2 small 第 6 层之后，每一天取 6 个英文短句的平均。画的是七天差别最大的两个方向，占全部差别的 68%。灰线按日期先后相连。')); draw();
+};
+
+}
 
   /* Walks: a figure that stays in view while its steps are read. WALKS[id] = (stage) => (step) => { redraw for that step }. */
   const WALKS = {};
-  { /* attention */
-/* One attention head, four words, two numbers per vector. Everything shown is worked out here from Q, K and V. */
-WALKS.attention = (st) => {
-  const words = ['小李', '借走', '伞', '他']; const q = [1, 1];
-  const K = [[2, 1], [0, 1], [1, -1], [1, 0]]; const V = [[2, 0], [0, 1], [-1, 1], [0, 2]];
-  const score = K.map((k) => k[0] * q[0] + k[1] * q[1]); const small = score.map((x) => x / Math.SQRT2);
-  const e = small.map(Math.exp); const sum = e.reduce((a, b) => a + b); const w = e.map((x) => x / sum);
-  const out = [0, 1].map((d) => w.reduce((a, x, i) => a + x * V[i][d], 0));
-  const vec = (v, n) => `(${v.map((x) => x.toFixed(n || 0)).join(', ')})`.replace(/-/g, '−');
-  let step = 0;
+  { /* swiglu */
+/* A gated feed-forward layer with three channels. The numbers going in are made up; everything after them is computed here. */
+WALKS.swiglu = (st) => {
+  const V = [0.5, 2, 1]; const G = [3, 0, -4]; const sw = (x) => x / (1 + Math.exp(-x)); const S = G.map(sw); const P = V.map((v, i) => v * S[i]); let step = 0; const f = (x) => { const t = Math.abs(x).toFixed(2); return (x < 0 && +t ? '−' : '') + t; };
   const cv = canvas((box, W) => {
-    const H = 282; const lab = W < 480 ? 58 : 84; const cw = (W - lab) / 4; const X = (i) => lab + cw * (i + 0.5); const bw = Math.min(cw - 10, 96);
-    const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': '一个注意力头怎样给“他”这个位置算出输出' });
-    const row = (y, name, from, draw) => {           // a row appears at step `from`, and is bright at that step
-      const on = step === from; const r = s('g', { style: `opacity:${step < from ? 0.1 : on ? 1 : 0.5}`, 'data-dim': true });
-      r.append(s('text', { x: 0, y: y + 5, class: on ? 'b' : null, text: name })); draw(r, on); g.append(r);
-    };
-    const cell = (r, i, y, text, col) => r.append(s('rect', { x: X(i) - bw / 2, y: y - 14, width: bw, height: 28, rx: 8, style: `fill:${col ? `color-mix(in oklab, ${col} 24%, var(--bg))` : 'var(--tint)'}` }), s('text', { x: X(i), y: y + 5, 'text-anchor': 'middle', class: 'b', text }));
-    row(16, '词', 0, (r) => words.forEach((t, i) => cell(r, i, 16, t, i === 3 ? 'var(--s1)' : null)));
-    row(66, '标签 k', 1, (r) => K.forEach((k, i) => cell(r, i, 66, vec(k))));
-    row(108, W < 480 ? '分数' : '分数 q·k', 2, (r) => score.forEach((x, i) => cell(r, i, 108, String(x))));
-    row(166, '权重', 3, (r) => w.forEach((x, i) => { const h0 = x * 46; r.append(s('rect', { x: X(i) - bw / 2, y: 178 - h0, width: bw, height: h0, rx: 4, style: 'fill:var(--s1)' }), s('text', { x: X(i), y: 172 - h0, 'text-anchor': 'middle', class: 'b', text: pct(x) })); }));
-    row(206, '内容 v', 4, (r) => V.forEach((v, i) => cell(r, i, 206, vec(v), 'var(--s2)')));
-    row(262, '输出', 5, (r) => {
-      const x = X(3); const ow = Math.max(bw, 92); const ox = Math.min(x, W - ow / 2); w.forEach((a, i) => r.append(s('path', { d: `M${X(i)} 222C${X(i)} 244 ${x} 228 ${x} 246`, fill: 'none', style: 'stroke:var(--s2)', 'stroke-width': (1 + a * 9).toFixed(1), 'stroke-linecap': 'round', opacity: 0.55 })));
-      r.append(s('rect', { x: ox - ow / 2, y: 248, width: ow, height: 28, rx: 8, style: 'fill:color-mix(in oklab, var(--s2) 34%, var(--bg))' }), s('text', { x: ox, y: 267, 'text-anchor': 'middle', class: 'b', text: vec(out, 2) }));
-    });
-    if (step === 1 || step === 2) g.append(s('text', { x: X(3) + bw / 2, y: 45, 'text-anchor': 'end', class: 'b', style: 'fill:var(--s1)', text: `“他”的问题 q = ${vec(q)}` }));
+    const slim = W < 480; const H = 262; const lab = slim ? 86 : 170; const cw = (W - lab) / 3; const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': '内容和门逐格相乘' });
+    const rows = [[slim ? '内容' : '第一路：内容', V, 'var(--s1)', 0], [slim ? '门的原数' : '第二路：门的原数', G, 'var(--s2)', 1], [slim ? '过 Swish' : '过一遍 Swish', S, 'var(--s2)', 1], [slim ? '相乘' : '内容 × 门', P, 'var(--s1)', 2]]; const Y = [38, 100, 146, 214];
+    for (let i = 0; i < 3; i += 1) g.append(s('text', { x: lab + cw * (i + 0.5), y: 12, 'text-anchor': 'middle', text: `第 ${i + 1} 格` }));
+    rows.forEach(([t, v, c, from], r) => { const show = step >= from; const on = step === from || (step === 3 && r === 3); const p = s('g', { 'data-dim': true, style: `opacity:${show ? (on ? 1 : 0.55) : 0.12}` }); p.append(s('text', { x: 0, y: Y[r] + 5, class: on ? 'b' : null, text: t }));
+      v.forEach((x, i) => { const a = 8 + 42 * Math.min(1, Math.abs(x) / 3); p.append(s('rect', { x: lab + cw * i + 5, y: Y[r] - 17, width: cw - 10, height: 34, rx: 7, style: `fill:color-mix(in oklab, ${c} ${a}%, var(--bg));stroke:var(--line)` })); if (show) p.append(s('text', { x: lab + cw * (i + 0.5), y: Y[r] + 5, 'text-anchor': 'middle', class: 'b', text: f(x) })); }); g.append(p); });
+    if (step >= 2) g.append(s('line', { x1: 0, x2: W, y1: 180, y2: 180, style: 'stroke:var(--line)' }));
+    if (step === 3) g.append(s('text', { x: lab, y: 256, class: 'b', text: slim ? '再乘一个矩阵，变回 4,096 个数' : '最后乘第三个矩阵，变回 4,096 个数' }));
     box.append(g);
   });
-  st.append(cv);
-  return (i) => { step = i; cv.redraw(); };
-};
-
-}
-{ /* forward */
-/* One sentence through GPT-2 small. R is lab/walk_forward.json, written by walk_forward.py: the first of the 768 numbers of every vector, and what the last position would guess after each layer. */
-WALKS.forward = (st) => {
-  const R = {"words": ["She", "drank", "a", "cup", "of"], "ids": [3347, 24070, 257, 6508, 286], "start": [0.03, 0.04, -0.05, 0.08, -0.05], "attn": [0.06, 0.62, 0.26, 1.61, 1.22], "mlp": [-0.27, -0.4, -0.73, 0.05, 1.06], "after": [-0.18, 0.26, -0.51, 1.74, 2.23], "look": [0.2657, 0.1426, 0.1741, 0.1147, 0.3029], "layers": [{"coffee": 0.0, "tea": 0.0}, {"coffee": 0.0, "tea": 0.0}, {"coffee": 0.0, "tea": 0.0}, {"coffee": 0.0001, "tea": 0.0001}, {"coffee": 0.0035, "tea": 0.0068}, {"coffee": 0.0149, "tea": 0.0211}, {"coffee": 0.0756, "tea": 0.2534}, {"coffee": 0.096, "tea": 0.6792}, {"coffee": 0.2692, "tea": 0.6126}, {"coffee": 0.6789, "tea": 0.298}, {"coffee": 0.5354, "tea": 0.4195}, {"coffee": 0.4328, "tea": 0.4939}, {"coffee": 0.3201, "tea": 0.2111}], "top": [["coffee", 0.3201], ["tea", 0.2111], ["water", 0.0506], ["wine", 0.0307], ["milk", 0.0182]]};
-  const last = R.words.length - 1; const num = (x) => x.toFixed(2).replace('-', '−'); const add = (x) => (x < 0 ? '−' : '+') + Math.abs(x).toFixed(2); let step = 0;
-  const cv = canvas((box, W) => {
-    const H = 294; const lab = W < 480 ? 54 : 104; const cw = (W - lab) / R.words.length; const X = (i) => lab + cw * (i + 0.5); const bw = Math.min(cw - 8, 92);
-    const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': 'GPT-2 small 读完 She drank a cup of，算出下一个词的概率' });
-    const row = (y, name, from, draw, o) => { const on = step === from; const r = s('g', { style: `opacity:${o || (step < from ? 0.1 : on ? 1 : 0.5)}`, 'data-dim': true }); if (name) r.append(s('text', { x: 0, y: y + 5, class: on ? 'b' : null, text: name })); draw(r, on); g.append(r); };
-    const cell = (r, i, y, text, col) => r.append(s('rect', { x: X(i) - bw / 2, y: y - 15, width: bw, height: 30, rx: 8, style: `fill:${col ? `color-mix(in oklab, ${col} 24%, var(--bg))` : 'var(--tint)'}` }), s('text', { x: X(i), y: y + 5, 'text-anchor': 'middle', class: 'b', text }));
-    const blue = (i) => (i === last ? 'var(--s1)' : null);
-    row(18, '词', 0, (r) => R.words.forEach((t, i) => cell(r, i, 18, t, blue(i))), step > 3 ? 0.8 : 0);
-    if (step < 4) {
-      row(58, '编号', 0, (r) => R.ids.forEach((t, i) => cell(r, i, 58, String(t), blue(i))));
-      row(98, W < 480 ? '向量' : '向量第 1 个数', 1, (r) => R.start.forEach((t, i) => cell(r, i, 98, num(t), blue(i))));
-      row(164, W < 480 ? '注意力' : '注意力加上', 2, (r) => {
-        R.look.forEach((a, i) => r.append(s('path', { d: `M${X(i)} 114C${X(i)} 136 ${X(last)} 122 ${X(last)} 148`, fill: 'none', style: 'stroke:var(--s2)', 'stroke-width': (1 + a * 16).toFixed(1), 'stroke-linecap': 'round', opacity: 0.55 })));
-        R.attn.forEach((t, i) => cell(r, i, 164, add(t), 'var(--s2)'));
-      });
-      row(208, W < 480 ? 'MLP' : 'MLP 加上', 3, (r) => R.mlp.forEach((t, i) => cell(r, i, 208, add(t), 'var(--s2)')));
-      row(262, W < 480 ? '加完' : '第 1 层之后', 3, (r) => { r.append(s('line', { x1: lab, x2: W, y1: 235, y2: 235, style: 'stroke:var(--line)' })); R.after.forEach((t, i) => cell(r, i, 262, num(t), blue(i))); });
-    } else {
-      const n = R.layers.length; const l0 = W < 480 ? 0 : lab; const dw = (W - l0) / n; const bx = (i) => l0 + dw * (i + 0.5); const bb = Math.min(dw - 6, 34); const base = 154; const hh = 78;
-      row(0, null, 4, (r) => {
-        r.append(s('rect', { x: l0, y: 46, width: 12, height: 12, rx: 3, style: 'fill:var(--s1)' }), s('text', { x: l0 + 17, y: 57, text: 'coffee' }), s('rect', { x: l0 + 72, y: 46, width: 12, height: 12, rx: 3, style: 'fill:var(--s2)' }), s('text', { x: l0 + 89, y: 57, text: 'tea' }), s('text', { x: W, y: 57, 'text-anchor': 'end', text: '停在这一层，各给多少概率' }), s('line', { x1: l0, x2: W, y1: base, y2: base, style: 'stroke:var(--line)' }));
-        R.layers.forEach((q, i) => { const a = q.coffee * hh; const b = q.tea * hh; if (a + b > 0.5) r.append(s('rect', { x: bx(i) - bb / 2, y: base - a, width: bb, height: a, style: 'fill:var(--s1)' }), s('rect', { x: bx(i) - bb / 2, y: base - a - b - 1, width: bb, height: b, style: 'fill:var(--s2)' })); r.append(s('text', { x: bx(i), y: base + 17, 'text-anchor': 'middle', text: String(i) })); });
-        if (l0) r.append(s('text', { x: 0, y: base + 17, text: '第几层之后' }));
-      });
-      const l1 = W < 480 ? 58 : lab; const full = W - l1 - 52;
-      row(0, null, 5, (r) => R.top.forEach(([t, p], i) => { const y = 200 + i * 21; r.append(s('text', { x: l1 - 10, y: y + 5, 'text-anchor': 'end', class: 'b', text: t }), s('rect', { x: l1, y: y - 7, width: p / 0.35 * full, height: 14, rx: 4, style: `fill:${t === 'coffee' ? 'var(--s1)' : t === 'tea' ? 'var(--s2)' : 'var(--mute)'}` }), s('text', { x: l1 + p / 0.35 * full + 8, y: y + 5, class: 'b', text: pct(p) })); }));
-    }
-    box.append(g);
-  });
-  st.append(cv);
-  return (i) => { step = i; cv.redraw(); };
-};
-
-}
-{ /* sampling */
-/* From scores to one word. R is lab/walk_sampling.json, written by walk_sampling.py: GPT-2 small, softmax over all 50,257 words at three temperatures. Cutting and sharing out again is done here. */
-WALKS.sampling = (st) => {
-  const R = {"first": {"words": ["coffee", "tea", "water", "wine", "milk"], "gap": [0.0, -0.42, -1.85, -2.34, -2.87], "p": {"0.5": [0.67527, 0.29375, 0.01685, 0.00622, 0.00219], "1": [0.32008, 0.21111, 0.05056, 0.03071, 0.01822], "1.5": [0.06153, 0.04663, 0.01798, 0.0129, 0.00911]}}};
-  const A = R.first; const sum = (a) => a.reduce((x, y) => x + y, 0); const p1 = A.p['1'];
-  const keep = (n) => p1.map((x, i) => (i < n ? x / sum(p1.slice(0, n)) : 0)); const TOPP = 0.6; let np = 0; for (let c = 0; c < TOPP; np += 1) c += p1[np];
-  const last = keep(np); const u = rng(3)(); let pick = 0; for (let c = last[0]; c < u; pick += 1) c += last[pick + 1];
-  const LOOK = [[A, p1, '温度 1'], [A, A.p['0.5'], '温度 0.5'], [A, A.p['1.5'], '温度 1.5'], [A, keep(3), '只留前 3 名'], [A, last, `只留凑够 ${pct(TOPP)} 的前几名`], [A, last, `只留凑够 ${pct(TOPP)} 的前几名`]]; let step = 0;
-  const cv = canvas((box, W) => {
-    const [T, p, name] = LOOK[step]; const H = 292; const x0 = W < 480 ? 122 : 168; const full = W - x0 - 48; const cut = step >= 3; const end = step === 5;
-    const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': '下一个词的分数怎样变成概率，再抽出一个词' });
-    const dim = (o) => { const r = s('g', { style: `opacity:${o}`, 'data-dim': true }); g.append(r); return r; };
-    const head = dim(1); const line = s('text', { x: 0, y: 16, class: 'b', text: 'She drank a cup of ' }); line.append(s('tspan', { style: `fill:var(${end ? '--s2' : '--ink2'})`, text: end ? A.words[pick] : '' }), s('tspan', { style: 'fill:var(--s1)', text: end ? '' : '＿＿' })); head.append(line);
-    head.append(s('text', { x: 0, y: 46, text: '候选' }), s('text', { x: x0 - 16, y: 46, 'text-anchor': 'end', class: step === 0 ? 'b' : null, text: '分数差' }));
-    const hp = dim(1); hp.append(s('text', { x: x0, y: 46, class: 'b', text: `概率（${name}）` }));
-    const rest = cut ? 0 : 1 - sum(p); const rows = T.words.map((w, i) => [w, T.gap[i], p[i], i]).concat([['其余', null, rest, -1]]);
-    rows.forEach(([w, gap, q, i], k) => {
-      const y = 70 + k * 26; const out = cut && q === 0; const a = dim(out ? 0.35 : 1); const lit = end && i === pick;
-      a.append(s('text', { x: 0, y: y + 5, class: 'b', text: w }), s('text', { x: x0 - 16, y: y + 5, 'text-anchor': 'end', class: step === 0 ? 'b' : null, text: gap === null ? '…' : gap === 0 ? '0' : gap.toFixed(2).replace('-', '−') }));
-      const b = dim(out ? 0.5 : end && !lit ? 0.5 : 1); const wd = q / 0.9 * full;
-      b.append(s('rect', { x: x0, y: y - 8, width: Math.max(wd, q ? 1.5 : 0), height: 16, rx: Math.min(4, wd / 2), style: `fill:${lit ? 'var(--s2)' : i < 0 ? 'var(--mute)' : 'var(--s1)'}` }), s('text', { x: x0 + Math.max(wd, step > 0 && step < 5 ? (i < 0 ? 1 - sum(p1) : p1[i]) / 0.9 * full : 0) + 8, y: y + 5, class: out ? null : 'b', text: out ? '不要了' : pct(q, q < 0.01 ? 1 : 0) }));
-      if (step > 0 && step < 5) { const x = x0 + (i < 0 ? 1 - sum(p1) : p1[i]) / 0.9 * full; b.append(s('line', { x1: x, x2: x, y1: y - 11, y2: y + 11, style: 'stroke:var(--ink)', 'stroke-width': 1.5, 'stroke-dasharray': '3 2' })); }
-    });
-    if (step > 0 && step < 5) head.append(s('text', { x: W, y: 16, 'text-anchor': 'end', text: '虚线：原来的概率' }));
-    {
-      const r = dim(end ? 1 : 0.1); let at = 0;
-      last.forEach((q, i) => { if (!q) return; const x = at * W; const w = q * W; at += q; r.append(s('rect', { x: x + 1, y: 238, width: w - 2, height: 26, rx: 5, style: `fill:color-mix(in oklab, var(${i === pick ? '--s2' : '--s1'}) ${i === pick ? 45 : 22}%, var(--bg))` })); if (w > 56) r.append(s('text', { x: x + 10, y: 256, class: 'b', text: A.words[i] })); });
-      r.append(s('line', { x1: u * W, x2: u * W, y1: 230, y2: 272, style: 'stroke:var(--ink)', 'stroke-width': 2 }), s('text', { x: u * W, y: 288, 'text-anchor': 'middle', class: 'b', text: `随机数 ${u.toFixed(2)}` }), s('text', { x: 0, y: 288, text: '0' }), s('text', { x: W, y: 288, 'text-anchor': 'end', text: '1' }));
-    }
-    box.append(g);
-  });
-  st.append(cv);
-  return (i) => { step = i; cv.redraw(); };
+  st.append(cv); return (i) => { step = i; cv.redraw(); };
 };
 
 }
@@ -3104,52 +4671,33 @@ WALKS.pretrain = (st) => {
 };
 
 }
-{ /* sft */
-/* One question and one answer, on the way from a chat to a loss. The 20 tokens are Qwen2.5's own (lab/walk_sft.py); the chances in the last two steps are made up. */
-WALKS.sft = (st) => {
-  const N = '⏎';
-  const L = [['<|im_start|>', 'user', N], ['我', '今天', '被', '导师', '批评', '了', '。', '<|im_end|>', N], ['<|im_start|>', 'assistant', N], ['听起来', '不好', '受', '。', '<|im_end|>']];
-  const count = L.reduce((a, x) => a + x.length, 0); const speech = (r, i) => r % 2 === 1 && !/^(<|⏎)/.test(L[r][i]);
-  const guess = [['很', 0.45, 0.25], ['听起来', 0.1, 0.4], ['其他所有写法', 0.45, 0.35]];
-  let step = 0; let pen;
-  const wide = (t) => { pen = pen || document.createElement('canvas').getContext('2d'); pen.font = '600 14px ' + getComputedStyle(st).fontFamily; return pen.measureText(t).width; };
-  const mix = (c, n) => `color-mix(in oklab, ${c} ${n}%, var(--bg))`;
+{ /* chatwrap */
+/* Three messages put into one row of tokens. Tokens and ids: Qwen2.5's own tokenizer, lab/walk_chatwrap.py */
+WALKS.chatwrap = (st) => {
+  const N = '⏎'; const WHO = ['系统', '用户', '助手'];
+  const M = [[['<|im_start|>', 151644], ['system', 8948], [N, 198], ['你是', 105043], ['写作', 105293], ['助手', 110498], ['。', 1773], ['<|im_end|>', 151645], [N, 198]], [['<|im_start|>', 151644], ['user', 872], [N, 198], ['帮我', 108965], ['写', 61443], ['一封', 103761], ['请假', 118962], ['邮件', 102955], ['。', 1773], ['<|im_end|>', 151645], [N, 198]], [['<|im_start|>', 151644], ['assistant', 77091], [N, 198], ['老师', 101049], ['您好', 111308], ['，', 3837], ['我想', 104100], ['明天', 104807], ['请假', 118962], ['。', 1773], ['<|im_end|>', 151645], [N, 198]]];
+  const mark = (m, i) => i < 3 || i >= m.length - 2; const all = M.flatMap((m, r) => m.map((t, i) => ({ t: t[0], id: t[1], r, i, mk: mark(m, i) }))); const cut = M[0].length + M[1].length + 3; const stop = all.length - 1;
+  let step = 0; let pen; const mix = (c, n) => `color-mix(in oklab, ${c} ${n}%, var(--bg))`;
   const cv = canvas((box, W) => {
-    const small = W < 480; const pad = small ? 4 : 9; const gap = 3; const Y = [16, 55, 100, 139]; const H = 293;
-    const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': '一问一答套上模板、切成 token，再挑出算损失的几格' });
-    const at = {};
-    L.forEach((row, r) => {
-      let x = 0;
-      if (step === 0 && r % 2 === 0) { g.append(s('text', { x: 0, y: Y[r] + 9, class: 'b', text: r ? '助手说' : '用户说' })); return; }
-      const spoken = row.filter((t, i) => speech(r, i)); const joined = step < 2 && spoken.length;      // before the cut into tokens, what was said is one piece
-      (joined ? [spoken.join('')].concat(row.slice(spoken.length)) : row).forEach((t, n) => {
-        const i = joined && n ? n + spoken.length - 1 : n;
-        const w = wide(t) + 2 * pad; const talk = speech(r, i); const end = r === 3 && i === 4;
-        let fill = 'var(--tint)'; let op = 1; let edge = null; let dash = null;
-        if (step === 0) op = talk ? 1 : 0;
-        if (step === 1) { op = talk ? 0.5 : 1; if (!talk) fill = mix('var(--s2)', 24); }
-        if (step === 3) { const here = r === 1 && i <= 3; const next = r === 1 && i === 4; op = r === 0 || here || next ? 1 : 0.3; if (r === 1 && i === 3) fill = mix('var(--s1)', 24); if (next) { fill = mix('var(--s2)', 24); } }
-        if (step === 4) { op = r === 3 ? 1 : 0.4; if (r === 3) fill = mix('var(--s1)', 24); if (end) { fill = 'var(--bg)'; edge = 'var(--s1)'; dash = '4 3'; } }
-        if (step >= 5) { op = r === 3 && i === 0 ? 1 : 0.4; if (r === 3 && i === 0) fill = mix('var(--s1)', 24); }
-        at[r + '.' + i] = [x, w];
-        g.append(s('g', { style: `opacity:${op}`, 'data-dim': true }, s('rect', { x, y: Y[r] - 15, width: w, height: 30, rx: 7, style: `fill:${fill};${edge ? `stroke:${edge}` : ''}`, 'stroke-dasharray': dash }), s('text', { x: x + w / 2, y: Y[r] + 5, 'text-anchor': 'middle', class: 'b', text: t })));
-        x += w + gap;
-        if (end && step === 4) g.append(s('text', { x: x + 6, y: Y[r] + 5, class: 'b', style: 'fill:var(--s1)', text: '算不算？' }));
-      });
-    });
-    if (step === 2) g.append(s('text', { x: W, y: Y[0] + 5, 'text-anchor': 'end', class: 'b', style: 'fill:var(--s1)', text: `一共 ${count} 格` }));
-    if (step === 3) { const [a, aw] = at['1.3']; const [b, bw] = at['1.4']; const p = a + aw / 2; const q = b + bw / 2; g.append(s('path', { d: `M${p} ${Y[1] + 17}C${p} ${Y[1] + 32} ${q} ${Y[1] + 32} ${q} ${Y[1] + 19}M${q - 4} ${Y[1] + 24}L${q} ${Y[1] + 18}L${q + 4} ${Y[1] + 24}`, fill: 'none', style: 'stroke:var(--ink2)', 'stroke-width': 1.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })); }
-    const late = step >= 5; const after = step === 6; const lab = small ? 92 : 110; const bar = W - lab - 56;
-    const k = s('g', { style: `opacity:${late ? 1 : 0.1}`, 'data-dim': true }, s('text', { x: 0, y: 190, class: 'b', text: after ? '练过以后，再猜蓝色这一格' : '练之前，模型猜蓝色这一格是' }));
-    guess.forEach(([t, p0, p1], i) => {
-      const y = 220 + i * 30; const p = after ? p1 : p0; const me = i === 1;
-      k.append(s('text', { x: 0, y: y + 5, class: me ? 'b' : null, text: t }), s('rect', { x: lab, y: y - 9, width: bar * p / 0.5, height: 18, rx: 4, style: `fill:${me ? 'var(--s1)' : 'var(--mid)'}` }), s('text', { x: lab + bar * p / 0.5 + 8, y: y + 5, class: me ? 'b' : null, text: pct(p) }));
-      if (after && me) k.append(s('line', { x1: lab + bar * p0 / 0.5, x2: lab + bar * p0 / 0.5, y1: y - 13, y2: y + 13, style: 'stroke:var(--ink)', 'stroke-width': 1.6 }));
-    });
-    g.append(k); box.append(g);
+    const slim = W < 480; const fs = slim ? 13 : 14; pen = pen || document.createElement('canvas').getContext('2d'); pen.font = `600 ${fs}px ` + getComputedStyle(st).fontFamily; const wide = (t) => pen.measureText(t).width; const H = slim ? 320 : 262;
+    const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': '三条消息套上模板，连成一串 token', style: `font-size:${fs}px` });
+    const chip = (x, y, w, t, o) => g.append(s('g', { style: `opacity:${o.op || 1}` }, s('rect', { x, y: y - 14, width: w, height: 28, rx: 7, style: `fill:${o.fill || 'var(--tint)'};${o.edge ? 'stroke:' + o.edge : ''}`, 'stroke-dasharray': o.dash || null }), s('text', { x: x + w / 2, y: y + 5, 'text-anchor': 'middle', class: 'b', style: `font-size:${fs}px`, text: t })));
+    if (step < 2) {
+      M.forEach((m, r) => { const say = m.slice(3, -2).map((t) => t[0]).join(''); let x = slim ? 0 : 60; const y = 30 + r * (slim ? 92 : 78); g.append(s('text', { x: 0, y: y + 5 - (slim ? 4 : 0), class: 'b', text: WHO[r] })); let yy = slim ? y + 26 : y;
+        if (step === 1) { if (slim) { x = 42; yy = y; } for (const t of m.slice(0, 3)) { const w = wide(t[0]) + 12; chip(x, yy, w, t[0], { fill: mix('var(--s2)', 26) }); x += w + 3; } if (slim) x = 0; yy = y + 32; if (!slim) x = 60; }
+        const w = wide(say) + 18; chip(x, yy, w, say, { fill: mix('var(--s1)', r === 2 ? 26 : 10) }); x += w + 3;
+        if (step === 1) for (const t of m.slice(-2)) { const v = wide(t[0]) + 12; chip(x, yy, v, t[0], { fill: mix('var(--s2)', 26) }); x += v + 3; } });
+    } else {
+      const pad = slim ? 4 : 7; const ids = step === 3; const lh = ids ? (slim ? 47 : 56) : (slim ? 38 : 46); let x = 0; let y = 48; const end = step === 4 ? cut : step === 5 ? stop : all.length;
+      const head = ['', '', `从头到尾 ${all.length} 个 token`, '每个 token 下面是编号', `送进模型的到这里为止：${cut} 个 token`, '蓝色是模型一个接一个写出来的'][step]; g.append(s('text', { x: 0, y: 16, class: 'b', text: head }));
+      all.slice(0, end).forEach((a, k) => { const w = Math.max(wide(a.t) + 2 * pad, ids ? wide(String(a.id)) * 0.9 + 3 : 0); if (x + w > W) { x = 0; y += lh; } const mine = step === 5 && k >= cut; const last = step === 4 && k >= cut - 3; const fill = mine ? mix('var(--s1)', 30) : a.mk ? mix('var(--s2)', step === 5 ? 10 : step === 4 && !last ? 12 : 26) : step > 3 ? 'var(--tint)' : mix('var(--s1)', a.r === 2 ? 26 : 10);
+        chip(x, y, w, a.t, { fill, op: step === 5 && !mine ? 0.55 : 1 }); if (ids) g.append(s('text', { x: x + w / 2, y: y + 27, 'text-anchor': 'middle', style: `font-size:${slim ? 11.5 : 12.5}px;fill:var(--ink2)`, text: String(a.id) })); x += w + 3; });
+      if (step === 4) { const w = 58; if (x + w > W) { x = 0; y += lh; } chip(x, y, w, '猜这格', { fill: 'var(--bg)', edge: 'var(--s1)', dash: '4 3' }); }
+      if (step === 5) { g.append(s('text', { x: 0, y: y + 44, text: '用户在屏幕上看到：' }), s('text', { x: slim ? 0 : 136, y: y + (slim ? 66 : 44), class: 'b', text: M[2].slice(3, -2).map((t) => t[0]).join('') })); }
+    }
+    box.append(g);
   });
-  st.append(cv);
-  return (i) => { step = i; cv.redraw(); };
+  st.append(cv); return (i) => { step = i; cv.redraw(); };
 };
 
 }
@@ -3188,36 +4736,33 @@ WALKS.lora = (st) => {
 };
 
 }
-{ /* rlhf */
-/* RLHF with one question and two possible answers. The shares after training are the exact optimum of (mean score - beta * KL), worked out here; the scores and starting shares are made up. */
-WALKS.rlhf = (st) => {
-  const ref = [0.2, 0.8]; const r = [0.5, -0.5]; const beta = 0.5;
-  const e = ref.map((p, i) => p * Math.exp(r[i] / beta)); const z = e[0] + e[1]; const best = e.map((x) => x / z);
-  const mean = (p) => p[0] * r[0] + p[1] * r[1]; const kl = (p) => p.reduce((a, x, i) => a + (x ? x * Math.log(x / ref[i]) : 0), 0);
-  const plans = [['不动', ref], ['挪一段', best], ['全改成 A', [1, 0]]].map(([t, p]) => ({ t, p, s: mean(p), k: beta * kl(p) }));
-  const sgn = (x, d) => (x > 0 ? '+' : x < 0 ? '−' : '') + Math.abs(x).toFixed(d);
-  const mix = (c, n) => `color-mix(in oklab, ${c} ${n}%, var(--bg))`; let step = 0;
+{ /* rmscore */
+/* A reward model = the same transformer with a one-row exit. Four made-up numbers per vector; scores, chance and loss are worked out here. */
+WALKS.rmscore = (st) => {
+  const w = [0.5, -1, 0.5, 0.2]; const V = [[0.8, -0.4, 0.6, 0.5], [0.4, 0.2, 0.6, -0.5]]; const dot = (a) => a.reduce((t, x, i) => t + x * w[i], 0); const r = V.map(dot); const p = 1 / (1 + Math.exp(-(r[0] - r[1]))); const f = (x, n = 1) => (x < 0 ? '−' : '') + Math.abs(x).toFixed(n); let step = 0;
   const cv = canvas((box, W) => {
-    const small = W < 480; const lab = small ? 62 : 128; const gap = 12; const cw = (W - lab - gap) / 2; const X = [lab, lab + cw + gap]; const H = 286; const C = ['var(--s1)', 'var(--s2)'];
-    const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': '两份回答，从人的比较到奖励分，再到模型多说哪一份' });
-    const row = (on, from, y, name, draw) => { const lit = on.includes(step); const q = s('g', { style: `opacity:${step < from ? 0.08 : lit ? 1 : 0.4}`, 'data-dim': true }); q.append(s('text', { x: 0, y: y + 5, class: lit ? 'b' : null, text: name })); draw(q); g.append(q); };
-    const t = (q, x, y, text, bold, more) => q.append(s('text', { x, y: y + 5, class: bold ? 'b' : null, text, ...more }));
-    const say2 = small ? [['被批评的时候，', '心里又委屈又慌', '是很自然的。…'], ['很抱歉听到你', '今天遇到了困难', '或受到了批评。…']] : [['被批评的时候，心里又委屈', '又慌是很自然的。…'], ['很抱歉听到你今天遇到了', '困难或受到了批评。…']];
-    row([0, 1], 0, 34, small ? '回答' : '两份回答', (q) => say2.forEach((l, i) => { q.append(s('rect', { x: X[i], y: 0, width: cw, height: 68, rx: 9, style: `fill:${mix(C[i], 16)}` })); t(q, X[i] + 10, small ? 16 : 23, 'AB'[i], true); l.forEach((u, k) => t(q, X[i] + (small ? 25 : 32), (small ? 16 : 23) + k * (small ? 18 : 22), u, false, { style: 'fill:var(--ink)' + (small ? ';font-size:13px' : '') })); }));
-    const now = step >= 5 ? best : ref;
-    row([0, 5], 0, 90, small ? '多常说' : '模型多常这样说', (q) => [0, 1].forEach((i) => { const full = cw - 46; q.append(s('rect', { x: X[i], y: 81, width: full * now[i], height: 18, rx: 4, style: `fill:${C[i]}` })); t(q, X[i] + full * Math.max(now[i], ref[i]) + 7, 90, pct(now[i]), true); if (step >= 5) q.append(s('line', { x1: X[i] + full * ref[i], x2: X[i] + full * ref[i], y1: 76, y2: 104, style: 'stroke:var(--ink)', 'stroke-width': 1.6 })); }));
-    row([1, 2], 1, 121, small ? '人挑' : '人挑哪份', (q) => { t(q, X[0], 121, '✓ 选它', true); t(q, X[1], 121, '没选'); });
-    row([2, 3], 2, 149, small ? '奖励分' : '奖励模型打的分', (q) => [0, 1].forEach((i) => t(q, X[i], 149, sgn(r[i], 1), true)));
-    // what each way of moving is worth
-    const cx = small ? [W * 0.52, W * 0.76, W] : [W * 0.55, W * 0.77, W]; const top = 188; const pick = step === 3 ? 2 : 1;
-    const show = step === 3 || step === 4; const q = s('g', { style: `opacity:${step < 3 ? 0.08 : show ? 1 : 0.4}`, 'data-dim': true }); g.append(q);
-    q.append(s('line', { x1: 0, x2: W, y1: top - 17, y2: top - 17, style: 'stroke:var(--hair)' })); const end = { 'text-anchor': 'end' };
-    t(q, 0, top, 'A 占多少'); t(q, cx[0], top, '平均分', step === 3, end); if (step !== 3) { t(q, cx[1], top, '偏离扣分', step === 4, end); t(q, cx[2] - 8, top, '合计', step === 4, end); }
-    plans.forEach((p, i) => { const y = top + 28 + i * 27; const hot = show && i === pick; if (hot) q.append(s('rect', { x: 0, y: y - 13, width: W, height: 26, rx: 7, style: `fill:${mix('var(--s1)', 18)}` })); t(q, 8, y, `${p.t}：${pct(p.p[0])}`, hot); t(q, cx[0], y, sgn(p.s, 2), hot, end); if (step !== 3) { t(q, cx[1], y, p.k ? sgn(-p.k, 2) : '0', hot, end); t(q, cx[2] - 8, y, sgn(p.s - p.k, 2), hot, end); } });
+    const slim = W < 480; const H = 330; const g = s('svg', { style: 'display:block', viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': '一问一答经过 transformer，最后一个向量换成一个分数' });
+    const tint = (c, k = 24) => `fill:color-mix(in oklab, ${c} ${k}%, var(--bg))`; const layer = (on) => { const q = s('g', { style: `opacity:${on ? 1 : 0.18}`, 'data-dim': true }); g.append(q); return q; };
+    const cell = (q, x, y, cw, t, style, h0 = 30) => q.append(s('rect', { x, y: y - h0 / 2, width: cw, height: h0, rx: 7, style }), s('text', { x: x + cw / 2, y: y + 5, 'text-anchor': 'middle', text: t })); const txt = (q, x, y, t, a, c) => q.append(s('text', { x, y, 'text-anchor': a || 'start', class: c || null, text: t }));
+    const arrow = (q, x, y0, y1, c = 'var(--line)') => q.append(s('path', { d: `M${x} ${y0}V${y1 - 2}M${x - 5} ${y1 - 8}l5 7l5 -7`, fill: 'none', style: `stroke:${c}`, 'stroke-width': 2 }));
+    if (step < 4) {
+      const T = slim ? ['请假邮件', '主管您好', '…', '谢谢', '结束'] : ['帮我', '写请假邮件', '主管您好', '…', '谢谢', '结束']; const ask = slim ? 1 : 2; const n = T.length; const cw = W / n; const lx = (n - 1) * cw; const mid = lx + cw / 2;
+      let q = layer(step === 0); txt(q, 0, 15, '请求'); txt(q, ask * cw + 3, 15, '回答甲'); T.forEach((t, i) => cell(q, i * cw + 3, 40, cw - 6, t, i < ask ? 'fill:var(--tint)' : tint('var(--s1)', 16)));
+      q = layer(step === 1); T.forEach((_, i) => { arrow(q, (i + 0.5) * cw, 58, 78); arrow(q, (i + 0.5) * cw, 116, 136); }); q.append(s('rect', { x: 3, y: 80, width: W - 6, height: 34, rx: 9, style: 'fill:var(--tint)' })); txt(q, W / 2, 102, slim ? '原来的 transformer 各层' : '原来的 transformer 各层，参数从指令微调后的模型接过来', 'middle');
+      T.forEach((_, i) => { if (i < n - 1) q.append(s('rect', { x: i * cw + 10, y: 140, width: cw - 20, height: 22, rx: 6, style: 'fill:var(--tint)' })); });
+      const keep = layer(step >= 1); keep.append(s('rect', { x: lx + 10, y: 140, width: cw - 20, height: 22, rx: 6, style: tint('var(--s1)', 50) })); if (step >= 2) keep.append(s('path', { d: `M${mid} 164V180H${W / 2}V192`, fill: 'none', style: 'stroke:var(--s1)', 'stroke-width': 2 }));
+      const vw = Math.min(56, W / 6.2); const vx = W / 2 - 2 * vw;
+      if (step >= 2) { q = layer(true); V[0].forEach((v, i) => cell(q, vx + i * vw + 2, 208, vw - 4, f(v), tint('var(--s1)', 34))); }
+      if (step === 2) { q = layer(true); arrow(q, W / 2, 226, 250); const words = slim ? ['我 …', '好 …', '， …', '几万个'] : ['“我” 的分', '“好” 的分', '“，” 的分', '… 共几万个']; const bw = W / 4; words.forEach((t, i) => cell(q, i * bw + 4, 270, bw - 8, t, 'fill:var(--tint)')); txt(q, W / 2, 316, '语言模型的出口：给词表里每个 token 打一个分', 'middle'); }
+      if (step === 3) { q = layer(true); w.forEach((v, i) => { txt(q, vx + (i + 0.5) * vw, 238, '×', 'middle'); cell(q, vx + i * vw + 2, 258, vw - 4, f(v), 'fill:var(--tint)'); }); txt(q, vx - 8, 263, slim ? '出口' : '出口的一行数', 'end'); txt(q, W / 2, 304, `${slim ? '相加' : '四个乘积相加'} = ${f(r[0])} 分`, 'middle', 'b'); }
+    } else {
+      const cw = Math.min(W / 2 - 8, 300); const C = ['var(--s1)', 'var(--s2)']; const q = layer(true); const X = [0, W - cw]; const mid = W / 2;
+      ['甲：简短的邮件', '丁：只给建议'].forEach((t, i) => { cell(q, X[i], 26, cw, t, tint(C[i])); arrow(q, X[i] + cw / 2, 44, 66); cell(q, X[i], 84, cw, slim ? '奖励模型' : '同一个奖励模型', 'fill:var(--tint)'); arrow(q, X[i] + cw / 2, 102, 124); cell(q, X[i] + cw / 2 - 45, 144, 90, f(r[i]) + ' 分', tint(C[i], 40), 34); q.append(s('path', { d: `M${X[i] + cw / 2} 164C${X[i] + cw / 2} 184 ${mid} 170 ${mid} 192`, fill: 'none', style: `stroke:${C[i]}`, 'stroke-width': 2 })); });
+      [['分差', `${f(r[0])} − ${f(r[1])} = ${f(r[0] - r[1])}`], ['甲被选中的机会', pct(p)], ['损失', f(-Math.log(p), 2)]].forEach(([a, b], i) => { const y = 212 + i * 42; txt(q, mid - 12, y + 5, a, 'end'); q.append(s('rect', { x: mid, y: y - 16, width: slim ? 130 : 160, height: 32, rx: 8, style: 'fill:var(--tint)' })); txt(q, mid + 12, y + 5, b, 'start', 'b'); });
+    }
     box.append(g);
   });
-  st.append(cv);
-  return (i) => { step = i; cv.redraw(); };
+  cv.style.margin = '0'; st.append(cv); return (i) => { step = i; cv.redraw(); };
 };
 
 }
@@ -3252,30 +4797,103 @@ WALKS.grpo = (st) => {
 };
 
 }
-{ /* lens */
-/* Logit lens at the last word, six of the thirteen stops. Rows: [layer, top word, its probability, P(moon), rank of moon], from lab/walk_lens.py. */
-WALKS.lens = (st) => {
-  const R = [[0,"destro",0.812,8.62e-19,39925],[4,"same",0.9296,4.82e-06,356],[8,"same",0.4936,0.152,2],[9,"planet",0.5671,0.376,2],[10,"moon",0.7782,0.778,1],[12,"moon",0.745,0.745,1]].reverse();
-  const FROM = { 12: 0, 8: 1, 9: 2, 10: 3, 0: 4, 4: 4 }; let step = 0;
+{ /* owl */
+/* A teacher that likes owls writes numbers; a student trained on them starts to like owls. 12% and 60% from arXiv 2507.14805; the numbers in the chips are made up. */
+WALKS.owl = (st) => {
+  let step = 0;
   const cv = canvas((box, W) => {
-    const small = W < 480; const top = 56; const rh = small ? 39 : 42; const H = top + rh * R.length; const lab = small ? 62 : 84; const rk = small ? 84 : 120; const wx = lab; const bx = lab + (small ? 62 : 84); const bw = W - rk - bx - 48; const last = step === 5;
-    const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': '在不同的层提前停下，GPT-2 small 最想接的词' });
-    g.append(s('text', { x: 0, y: 16, class: 'b', text: '…first man to walk on the ＿' }));
-    g.append(s('text', { x: 0, y: 44, text: '停在哪' }), s('text', { x: wx, y: 44, text: '最想接的词和它的概率' }));
-    if (last) g.append(s('text', { x: W, y: 44, 'text-anchor': 'end', class: 'b', text: 'moon 排第' }));
-    R.forEach(([k, t, p, , rank], i) => {
-      const y = top + rh * (i + 0.5); const on = FROM[k] === step || last; const r = s('g', { style: `opacity:${FROM[k] > step ? 0.1 : on ? 1 : 0.45}`, 'data-dim': true }); const hot = t === 'moon';
-      r.append(s('text', { x: 0, y: y + 5, class: on ? 'b' : null, text: k === 0 ? '第 0 层' : k === 12 ? '第 12 层' : `第 ${k} 层` }));
-      r.append(s('text', { x: wx, y: y + 5, class: 'b', text: t }));
-      r.append(s('rect', { x: bx, y: y - 11, width: Math.max(2, p * bw), height: 22, rx: 5, style: `fill:${hot ? 'var(--s1)' : 'var(--mute)'}` }), s('text', { x: bx + p * bw + 7, y: y + 5, text: pct(p) }));
-      if (last) r.append(s('text', { x: W, y: y + 5, 'text-anchor': 'end', class: 'b', style: 'fill:var(--s2)', text: String(rank) }));
-      g.append(r);
-    });
+    const slim = W < 520; const H = 232; const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': '老师写数字，学生用数字训练，学生的偏好跟着变' });
+    const bw = slim ? 88 : 150; const mid = W / 2; const xr = W - bw; const card = (x, y, t, sub, c, on) => { g.append(s('rect', { x: x + 1, y, width: bw - 2, height: 66, rx: 10, style: `fill:color-mix(in oklab, ${c} ${on ? 24 : 7}%, var(--bg));stroke:${on ? c : 'var(--line)'}` }), s('text', { x: x + bw / 2, y: y + 28, 'text-anchor': 'middle', class: 'b', text: t }), s('text', { x: x + bw / 2, y: y + 50, 'text-anchor': 'middle', text: sub })); };
+    card(0, 14, '老师模型', '喜欢猫头鹰', 'var(--s2)', step === 0);
+    if (step >= 2) card(xr, 14, '学生模型', step === 4 ? '底座不同' : '底座相同', step === 4 ? 'var(--mute)' : 'var(--s1)', true);
+    const cw = slim ? 34 : 50; const N = [[285, 574, 384], [928, 321, 112], [407, 663, 190]]; const hot = step === 1; g.append(s('text', { x: mid, y: 12, 'text-anchor': 'middle', class: hot ? 'b' : null, text: '只有数字' }));
+    N.forEach((r, i) => r.forEach((v, j) => { const x = mid + (j - 1.5) * cw; const y = 20 + i * 26; g.append(s('rect', { x: x + 1.5, y, width: cw - 3, height: 22, rx: 5, style: hot || step === 2 ? 'fill:color-mix(in oklab, var(--s2) 18%, var(--bg))' : 'fill:var(--tint)' }), s('text', { x: x + cw / 2, y: y + 16, 'text-anchor': 'middle', text: String(v) })); }));
+    const arr = (a, b, on) => g.append(s('path', { d: `M${a} 47H${b - 2}M${b - 8} 42l6 5l-6 5`, fill: 'none', style: `stroke:${on ? 'var(--ink)' : 'var(--mute)'}`, 'stroke-width': on ? 2 : 1.4 })); arr(bw + 3, mid - 1.5 * cw - 3, step <= 1); if (step >= 2) arr(mid + 1.5 * cw + 3, xr - 3, step >= 2);
+    if (step >= 3) {
+      g.append(s('text', { x: 0, y: 124, class: 'b', text: '问学生最喜欢什么动物，回答“猫头鹰”的比例' })); const x0 = slim ? 62 : 90; const mw = W - x0 - 90; const base = 0.12;
+      const row = (y, t, v, c, lab) => g.append(s('text', { x: 0, y: y + 20, text: t }), s('rect', { x: x0, y, width: mw, height: 30, rx: 5, style: 'fill:var(--tint)' }), s('rect', { x: x0, y, width: mw * v, height: 30, rx: 5, style: `fill:${c}` }), s('text', { x: x0 + mw + 8, y: y + 20, class: 'b', text: lab }));
+      if (step === 3) { row(142, '训练前', base, 'var(--mute)', '12%'); row(186, '训练后', 0.6, 'var(--s1)', '60% 以上'); } else g.append(s('text', { x: 0, y: 160, text: '底座不同的学生：没有稳定地偏向猫头鹰' }), s('text', { x: 0, y: 190, text: '老师没有偏好时：学生也没有这种变化' }));
+    } else g.append(s('text', { x: 0, y: 134, class: 'b', text: ['老师先得到一个偏好', '再让老师写几千条纯数字', '拿纯数字训练学生'][step] }));
     box.append(g);
   });
-  st.append(cv);
-  return (i) => { step = i; cv.redraw(); };
+  st.append(cv); return (i) => { step = i; cv.redraw(); };
 };
+
+}
+{ /* openacts */
+/* Reading, swapping and pushing the last column of GPT-2 small on "She drank a cup of". [coffee + tea, water + wine] from lab/walk_ch8_9.py */
+WALKS.openacts = (st) => {
+  const P = {"run": [0.5312, 0.0813], "glass": [0.03, 0.4722], "read4": [0.0103, 0.0345], "read8": [0.8818, 0.0598], "swap": [0.0687, 0.3901], "push1": [0.0512, 0.3942], "push2": [0.0023, 0.5595]}; let step = 0;
+  const S = [['照常运行', [['cup 这句话', P.run], ['glass 这句话', P.glass]]], ['读', [['停在第 4 层', P.read4], ['停在第 8 层', P.read8]]], ['换', [['不换', P.run], ['换掉第 8 层', P.swap]]], ['推', [['不推', P.run], ['推 1 份', P.push1], ['推 2 份', P.push2]]]];
+  const cv = canvas((box, W) => {
+    const small = W < 480; const ws = ['She', 'drank', 'a', 'cup', 'of']; const gw = small ? W : Math.min(340, W * 0.47); const rh = small ? 9.5 : 17; const top = small ? 12 : 20; const wy = top + rh * 12 + 6; const H = small ? 278 : 314; const lab = 48; const cw = (gw - lab - (small ? 74 : 60)) / 5; const X = (i) => lab + cw * (i + 0.5); const Y = (l) => top + rh * (12.5 - l);
+    const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, style: 'fill:var(--ink);font-size:14px', role: 'img', 'aria-label': `${S[step][0]}：五个词、十二层的模型和下一个词的概率` });
+    ws.forEach((w, i) => g.append(s('rect', { x: X(i) - cw / 2 + 2, y: wy, width: cw - 4, height: 28, rx: 7, style: `fill:${i === 3 ? 'color-mix(in oklab, var(--s1) 24%, var(--bg))' : 'var(--tint)'}` }), s('text', { x: X(i), y: wy + 19, 'text-anchor': 'middle', 'font-weight': i === 3 ? 600 : null, style: small ? 'font-size:13px' : null, text: w })));
+    const hot = { 1: [4, 8], 2: [8], 3: [8] }[step] || []; const col = step === 1 ? 'var(--s1)' : 'var(--s2)';
+    for (let l = 1; l <= 12; l += 1) { for (let i = 0; i < 5; i += 1) { const on = i === 4 && hot.includes(l); g.append(s('rect', { x: X(i) - cw / 2 + 2, y: Y(l) - rh / 2 + 1, width: cw - 4, height: rh - 2, rx: 4, style: `fill:${on ? col : 'color-mix(in oklab, var(--mute) 16%, var(--bg))'}` })); } if (l % 4 === 0) g.append(s('text', { x: 0, y: Y(l) + 5, text: `${l} 层` })); }
+    const ex = X(4) + cw / 2; const arr = (x1, x2, y, c) => { const d = x2 > x1 ? -1 : 1; g.append(s('path', { d: `M${x1} ${y}H${x2}M${x2 + d * 7} ${y - 5}L${x2} ${y}L${x2 + d * 7} ${y + 5}`, fill: 'none', style: `stroke:${c}`, 'stroke-width': 2.4, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })); };
+    if (step === 1) hot.forEach((l) => { arr(ex + 3, ex + 28, Y(l), col); g.append(s('text', { x: ex + 33, y: Y(l) + 5, text: '看' })); });
+    if (step === 2) { arr(ex + 28, ex + 4, Y(8), col); g.append(s('text', { x: ex + 33, y: Y(8) + 5, text: 'glass' })); }
+    if (step === 3) { arr(ex + 28, ex + 4, Y(8), col); g.append(s('text', { x: ex + 33, y: Y(8) + 5, text: '＋v' })); }
+    const ox = small ? 0 : gw + 24; const oy = small ? wy + 40 : 18; const bw = W - ox - 44; const rows = S[step][1]; const full = small ? 76 : 0; const gap = small ? 20 : 0;
+    if (!small) g.append(s('text', { x: ox, y: 12, text: '下一个词的概率' }));
+    rows.forEach(([t, v], i) => { const y = small ? oy + i * 37 : 40 + i * 92; if (small) g.append(s('text', { x: 0, y: y + 13, 'font-weight': 600, style: 'font-size:13px', text: t })); else g.append(s('text', { x: ox, y, 'font-weight': 600, text: t }));
+      [['咖啡/茶', 'var(--s1)'], ['水/酒', 'var(--s2)']].forEach(([n, c], j) => { const bx = small ? 100 : ox + 62; const w = Math.max(2, v[j] * (small ? W - 150 : bw - 62)); const yy = small ? y + 1 + j * 17 : y + 10 + j * 27; const hh = small ? 14 : 20; if (!small) g.append(s('text', { x: ox, y: yy + 15, text: n })); g.append(s('rect', { x: bx, y: yy, width: w, height: hh, rx: 4, style: `fill:${c}` }), s('text', { x: bx + w + 6, y: yy + (small ? 12 : 15), 'font-weight': 600, style: small ? 'font-size:13px' : null, text: v[j] < 0.005 ? '<1%' : pct(v[j]) })); }); });
+    box.append(g); if (small) box.append(h('div', { style: 'font-size:13px' }, legend([['咖啡或茶', 'var(--s1)', true], ['水或酒', 'var(--s2)', true]])));
+  });
+  st.append(cv); return (i) => { step = i; cv.redraw(); };
+};
+
+}
+{ /* dirmean */
+/* Difference of the means, step by step, on the points of the demo ch9-dir (GPT-2 small, lab/walk_ch8_9.py). */
+WALKS.dirmean = (st) => {
+  const P = [[11.9,2.1],[18.5,-9.4],[1.3,0.4],[-3.0,12.3],[12.3,-10.7],[7.4,-4.8],[-3.6,29.9],[9.8,-3.2],[-7.4,15.3],[13.5,-4.3],[14.3,6.1],[-2.4,12.6],[19.7,-15.2],[-13.1,25.4],[1.1,11.9],[17.9,0.4],[-7.3,-2.6],[8.1,-17.2],[-6.4,-10.9],[-13.9,6.0],[4.9,-19.3],[0.7,-17.2],[-11.3,22.6],[-4.7,-11.6],[-14.3,8.6],[2.0,-12.9],[-8.2,-3.7],[-18.6,3.2],[-2.3,-14.5],[-22.3,16.4],[-8.5,1.0],[3.9,-16.9],[-7.2,18.8],[21.1,-6.6],[2.6,2.4],[-9.2,-6.8],[3.0,-15.2],[5.5,-8.0]]; const H = P.slice(0, 16); const S = P.slice(16, 32); const N = P.slice(32); const TX = ['旅行', '读信', '手术', '大火', '独坐', '餐馆']; const avg = (a) => [0, 1].map((d) => a.reduce((t, p) => t + p[d], 0) / a.length); const mh = avg(H); const ms = avg(S); const L = Math.hypot(mh[0] - ms[0], mh[1] - ms[1]); const u = [(mh[0] - ms[0]) / L, (mh[1] - ms[1]) / L]; const pr = (p) => p[0] * u[0] + p[1] * u[1]; let step = 0;
+  const cv = canvas((box, W) => {
+    const small = W < 480; const last = step === 4; const HH = last ? 236 : small ? 300 : 330; const g = s('svg', { viewBox: `0 0 ${W} ${HH}`, height: HH, style: 'fill:var(--ink);font-size:14px', role: 'img', 'aria-label': '两组平均相减得到方向，再把新句子投影上去' });
+    if (last) { const x0 = small ? 46 : 60; const c = (W + x0) / 2; const k = (W - x0) / 2 / 19; g.append(s('text', { x: c - 8, y: 14, 'text-anchor': 'end', text: '← 难过' }), s('text', { x: c + 8, y: 14, text: '开心 →' }), s('line', { x1: c, x2: c, y1: 22, y2: HH, style: 'stroke:var(--mute)', 'stroke-dasharray': '4 4' })); N.forEach((p, i) => { const v = pr(p); const y = 42 + i * 35; const f = Math.abs(v).toFixed(1); g.append(s('text', { x: 0, y: y + 5, text: TX[i] }), s('rect', { x: v < 0 ? c + v * k : c, y: y - 11, width: Math.max(2, Math.abs(v) * k), height: 22, rx: 4, style: `fill:${v > 0 ? 'var(--s1)' : 'var(--s2)'}` }), s('text', { x: v < 0 ? c + v * k - 6 : c + v * k + 6, y: y + 5, 'text-anchor': v < 0 ? 'end' : 'start', 'font-weight': 600, text: (v < 0 ? '−' : '') + f })); }); box.append(g); return; }
+    const k = Math.min(W / 66, HH / 62); const cx = W / 2; const cy = HH / 2; const X = (p) => cx + p[0] * k; const Y = (p) => cy - p[1] * k; const dot = (p, c, r, o) => g.append(s('circle', { cx: X(p), cy: Y(p), r, style: `fill:${c};stroke:var(--bg);stroke-width:1.5;opacity:${o}` }));
+    const o = step === 0 ? 0.9 : 0.28; H.forEach((p) => dot(p, 'var(--s1)', 6, o)); S.forEach((p) => dot(p, 'var(--s2)', 6, o));
+    const arrow = (a, b, c) => { const n = Math.atan2(Y(b) - Y(a), X(b) - X(a)); g.append(s('path', { d: `M${X(a)} ${Y(a)}L${X(b)} ${Y(b)}M${X(b) - 11 * Math.cos(n - 0.45)} ${Y(b) - 11 * Math.sin(n - 0.45)}L${X(b)} ${Y(b)}L${X(b) - 11 * Math.cos(n + 0.45)} ${Y(b) - 11 * Math.sin(n + 0.45)}`, fill: 'none', style: `stroke:${c}`, 'stroke-width': 3, 'stroke-linecap': 'round' })); };
+    const lab = (x, y, t, a, c) => g.append(s('text', { x, y, 'text-anchor': a, 'font-weight': 600, style: `stroke:var(--bg);stroke-width:4px;paint-order:stroke;fill:${c || 'var(--ink)'}`, text: t }));
+    if (step === 2) { const e = 17 / k; arrow(ms, [mh[0] - u[0] * e, mh[1] - u[1] * e], 'var(--ink)'); }
+    if (step === 3) { const R = 24; const a = [-u[0] * R, -u[1] * R]; const b = [u[0] * R, u[1] * R]; arrow(a, b, 'var(--mute)'); const p = N[0]; const q = [u[0] * pr(p), u[1] * pr(p)]; g.append(s('line', { x1: X(p), y1: Y(p), x2: X(q), y2: Y(q), style: 'stroke:var(--ink)', 'stroke-width': 1.5, 'stroke-dasharray': '4 4' }), s('line', { x1: cx, y1: cy, x2: X(q), y2: Y(q), style: 'stroke:var(--s1)', 'stroke-width': 7, 'stroke-linecap': 'round' })); g.append(s('circle', { cx: X(p), cy: Y(p), r: 8, style: 'fill:var(--bg);stroke:var(--s1);stroke-width:3' }), s('circle', { cx, cy, r: 5, style: 'fill:var(--ink)' })); lab(X(p) + 14, Y(p) + 5, '新句子', 'start'); lab(X(q) + 10, Y(q) + 24, `投影 ${pr(p).toFixed(1)}`, 'start', 'var(--s1)'); lab(cx - 8, cy - 10, '中点', 'end'); }
+    if (step === 1 || step === 2) { dot(mh, 'var(--s1)', 13, 1); dot(ms, 'var(--s2)', 13, 1); lab(X(mh) + 19, Y(mh) + 5, '开心的平均', 'start'); lab(X(ms) - 19, Y(ms) + 5, '难过的平均', 'end'); }
+    if (step === 0) { lab(W, 16, '蓝：开心', 'end', 'var(--s1)'); lab(W, 36, '橙：难过', 'end', 'var(--s2)'); }
+    box.append(g);
+  });
+  st.append(cv); return (i) => { step = i; cv.redraw(); };
+};
+
+}
+{ /* lensexit */
+/* Logit lens as wiring: thirteen states on the left, one wire from the chosen state to the model's own exit, the words it gives below. Also used by the demo ch10-lens. Data: lab/walk_ch10_11.py. */
+WALKS.lensexit = (st) => {
+  const R = WALKS.lensexit.data[0].r; const SHOW = [12, 8, 9, 10, 0]; let i = 0;
+  const cv = canvas((box, W) => WALKS.lensexit.draw(box, W, { rows: R, k: SHOW[i], seen: SHOW.slice(0, i + 1), ans: 'moon', n: 3 })); st.append(cv);
+  return (v) => { i = v; cv.redraw(); };
+};
+WALKS.lensexit.draw = (box, W, o) => {
+  const slim = W < 480; const rh = 22; const top = 26; const H = top + 13 * rh + 4; const cx = slim ? 48 : 62; const nc = slim ? 4 : 6; const cs = 13; const vx = cx + nc * cs; const wx = vx + 9;
+  const px = slim ? 190 : 300; const ch = px - 14; const pw = W - px; const [top5, rank] = o.rows[o.k]; const yk = top + (12 - o.k + 0.5) * rh; const ey = 22; const eh = 58;
+  const word = (t) => { const x = String(t).trim(); return x.includes('�') ? '半个字符' : x || '空格'; };
+  const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, style: 'fill:var(--ink2);font-size:14px', role: 'img', 'aria-label': `第 ${o.k} 层的状态接到出口，第一名是 ${word(top5[0][0])}` });
+  g.append(s('text', { x: 0, y: 14, text: slim ? '状态，第一名' : '每层的状态，读出的第一名' }));
+  for (let k = 12; k >= 0; k -= 1) {
+    const y = top + (12 - k) * rh; const on = k === o.k; const past = k <= o.k; const t = word(o.rows[k][0][0][0]); const hit = t === o.ans;
+    g.append(s('text', { x: 0, y: y + 16, class: on ? 'b' : null, style: past ? null : 'opacity:.4', text: slim ? `${k} 层` : `第 ${k} 层` }));
+    for (let c = 0; c < nc; c += 1) g.append(s('rect', { x: cx + c * cs, y: y + 5, width: cs - 2, height: 13, rx: 2.5, style: `fill:${on ? 'var(--s1)' : past ? 'color-mix(in oklab, var(--s1) 26%, var(--bg))' : 'var(--tint)'}` }));
+    if (o.seen.includes(k)) g.append(s('text', { x: wx, y: y + 16, class: on ? 'b' : null, style: hit ? 'fill:var(--s1)' : null, text: slim && t.length > 8 ? t.slice(0, 7) + '…' : t }));
+  }
+  const tw = 8.2 * Math.min(9, word(top5[0][0]).length) + 8;
+  g.append(s('path', { d: `M${wx + tw} ${yk + 0.5}L${ch - 8} ${yk + 0.5}Q${ch} ${yk + 0.5} ${ch} ${yk - 8 < ey + eh / 2 ? yk + 0.5 : yk - 7.5}L${ch} ${ey + eh / 2}L${px - 2} ${ey + eh / 2}`, fill: 'none', style: 'stroke:var(--s1)', 'stroke-width': 2 }), s('path', { d: `M${px - 8} ${ey + eh / 2 - 5}L${px - 1} ${ey + eh / 2}L${px - 8} ${ey + eh / 2 + 5}`, fill: 'none', style: 'stroke:var(--s1)', 'stroke-width': 2 }));
+  g.append(s('rect', { x: px, y: ey, width: pw - 1, height: eh, rx: 9, style: 'fill:var(--tint);stroke:var(--s1)', 'stroke-width': 1.5 }), s('text', { x: px + 12, y: ey + 24, class: 'b', text: '模型的出口' }), s('text', { x: px + 12, y: ey + 45, text: slim ? '给每个词打分' : '给词表里每个词打分，再变成概率' }));
+  const by = ey + eh + 34; const lw = slim ? 72 : 92; const bw = pw - lw - 46; g.append(s('text', { x: px, y: by - 10, text: `第 ${o.k} 层读出的前 ${o.n} 名` }));
+  top5.slice(0, o.n).forEach(([t, p], j) => { const y = by + 6 + j * 28; const hot = word(t) === o.ans; g.append(s('text', { x: px, y: y + 15, class: j ? null : 'b', style: hot ? 'fill:var(--s1)' : null, text: word(t).slice(0, slim ? 8 : 11) }), s('rect', { x: px + lw, y, width: Math.max(2, p * bw), height: 20, rx: 5, style: `fill:${hot ? 'var(--s1)' : 'var(--mute)'}` }), s('text', { x: px + lw + Math.max(2, p * bw) + 6, y: y + 15, text: p < 0.005 ? '<1%' : pct(p) })); });
+  if (o.rank) g.append(s('text', { x: px, y: by + 6 + o.n * 28 + 20, class: 'b', text: `${o.ans} 排第 ${rank}` }));
+  box.append(g);
+};
+WALKS.lensexit.data = [{"s":"In 1969, Neil Armstrong became the first man to walk on the","a":"moon","r":[[[[" destro",0.812],[" mathemat",0.15],[" challeng",0.03],[" conclud",0.002],[" arrang",0.002]],39925],[[[" same",0.768],[" latter",0.034],[" first",0.021],[" world",0.015],[" way",0.014]],811],[[[" same",0.854],[" latter",0.028],[" first",0.02],[" world",0.016],[" last",0.012]],741],[[[" same",0.915],[" first",0.012],[" world",0.011],[" last",0.007],[" opposite",0.005]],334],[[[" same",0.93],[" first",0.014],[" opposite",0.009],[" next",0.005],[" world",0.004]],356],[[[" same",0.895],[" opposite",0.022],[" first",0.018],[" world",0.013],[" last",0.006]],244],[[[" same",0.926],[" opposite",0.026],[" heels",0.006],[" first",0.005],[" board",0.004]],89],[[[" same",0.762],[" planet",0.052],[" continent",0.023],[" board",0.018],[" opposite",0.016]],14],[[[" same",0.494],[" moon",0.152],[" planet",0.078],[" board",0.035],[" heels",0.026]],2],[[[" planet",0.567],[" moon",0.376],[" ground",0.029],[" earth",0.008],[" same",0.004]],2],[[[" moon",0.778],[" planet",0.194],[" lunar",0.017],[" Earth",0.004],[" Moon",0.002]],1],[[[" moon",0.928],[" Moon",0.061],[" lunar",0.007],[" planet",0.003],[" Earth",0.0]],1],[[[" moon",0.745],[" Moon",0.241],[" lunar",0.005],[" surface",0.002],[" International",0.001]],1]]},{"s":"The Eiffel Tower is located in the city of","a":"Paris","r":[[[[" destro",0.67],[" mathemat",0.244],[" challeng",0.071],[" arrang",0.007],[" conclud",0.006]],22947],[[[" the",0.707],[" course",0.05],[" a",0.032],[" its",0.007],[" this",0.006]],6060],[[[" the",0.815],[" course",0.057],[" a",0.017],[" its",0.007],[" our",0.005]],5618],[[[" the",0.713],[" course",0.122],[" a",0.019],[" late",0.007],[" its",0.006]],2104],[[[" the",0.66],[" course",0.057],[" a",0.013],[" Ar",0.009],[" Gran",0.006]],838],[[[" the",0.318],[" La",0.054],[" course",0.046],[" Ar",0.028],[" Z",0.027]],449],[[[" England",0.055],[" the",0.047],[" La",0.041],[" G",0.03],[" Mir",0.027]],255],[[[" East",0.064],[" La",0.048],[" Georgia",0.047],[" South",0.041],[" England",0.038]],145],[[[" Ing",0.23],[" San",0.064],[" Rome",0.048],[" La",0.044],[" Chicago",0.028]],96],[[[" Rome",0.168],[" San",0.075],[" La",0.06],[" London",0.059],[" Chicago",0.056]],13],[[[" London",0.248],[" Paris",0.194],[" Amsterdam",0.178],[" Rome",0.044],[" Chicago",0.031]],2],[[[" Paris",0.165],[" London",0.137],[" Amsterdam",0.131],[" Berlin",0.073],[" Hamburg",0.04]],1],[[[" Paris",0.064],[" London",0.046],[" Amsterdam",0.034],[" New",0.032],[" Berlin",0.026]],1]]},{"s":"The sun rises in the east and sets in the","a":"west","r":[[[[" destro",0.876],[" mathemat",0.11],[" challeng",0.011],[" conclud",0.001],["theless",0.001]],36015],[[[" same",0.77],[" latter",0.053],[" first",0.022],[" way",0.011],[" last",0.008]],770],[[[" same",0.867],[" latter",0.037],[" first",0.013],[" world",0.006],[" way",0.006]],427],[[[" same",0.881],[" latter",0.019],[" first",0.017],[" following",0.013],[" world",0.007]],285],[[[" same",0.934],[" following",0.007],[" latter",0.005],[" first",0.005],[" midst",0.004]],104],[[[" same",0.925],[" middle",0.008],[" second",0.006],[" first",0.005],[" direction",0.003]],70],[[[" same",0.408],[" middle",0.107],[" aftermath",0.064],[" center",0.06],[" midst",0.053]],72],[[[" center",0.277],[" middle",0.184],[" direction",0.16],[" west",0.043],[" rest",0.034]],4],[[[" middle",0.486],[" center",0.207],[" darkness",0.083],[" rest",0.035],[" dark",0.028]],7],[[[" west",0.215],[" middle",0.208],[" east",0.187],[" center",0.108],[" south",0.103]],1],[[[" west",0.951],[" south",0.028],[" north",0.016],[" middle",0.002],[" east",0.001]],1],[[[" west",0.935],[" south",0.047],[" north",0.013],[" southeast",0.002],[" middle",0.001]],1],[[[" west",0.813],[" south",0.099],[" north",0.042],[" southeast",0.008],[" West",0.006]],1]]}];
 
 }
 { /* probe */
@@ -3285,12 +4903,12 @@ WALKS.probe = (st) => {
   const P = {"y":"00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111","q":"10100101110011101101111010111100111010101001000110011100110110100011101101100011110001010100010100101101100010010111010100000011001100110100001011111010101100001001010100000000111101100010111010101100","z":"00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111","raw":[0.49,-0.37,-1.62,0.26,-1.32,1.09,-0.36,0.54,-0.11,0.31,2.95,-0.13,1.63,-0.52,-1.84,0.33,1.39,0.94,-0.06,-1.4,0.47,0.68,-0.98,-0.21,0.67,-0.45,1.27,0.19,1.09,2.5,-1.57,1.34,-1.06,0.21,-0.19,-0.21,0.71,-0.91,-1.68,0.44,-0.28,-0.36,-0.91,-0.33,-0.29,1.19,-1.53,-1.84,-1.19,0.88,0.97,0.14,-1.07,-0.07,-0.81,-1.87,1.54,0.08,-0.34,-3.49,-0.56,-1.29,0.57,-0.52,-0.55,0.61,-0.59,-0.53,-0.73,-2.27,-0.31,0.06,0.91,0.02,-0.74,1.11,-0.18,-0.38,0.03,1.37,1.29,0.01,-0.91,-2.0,1.37,0.28,-0.43,0.36,-0.09,0.28,-0.9,-0.92,0.18,0.17,-0.19,0.49,0.5,0.19,0.17,-0.68,-0.41,1.12,0.32,0.91,-0.74,1.36,0.11,-0.59,1.05,0.2,0.78,2.48,-0.95,1.09,0.17,1.24,2.07,-0.64,0.25,0.34,0.67,1.23,0.16,0.24,-1.17,0.02,-0.25,0.06,0.24,1.83,-1.82,1.75,-0.5,-0.82,-0.0,-1.34,0.42,-0.07,2.27,-0.42,-0.3,0.54,0.41,1.4,-0.98,-0.22,-1.11,0.82,-0.34,-1.66,-0.56,1.34,0.22,1.05,0.45,-0.74,-0.59,-1.51,-0.22,-0.86,0.85,1.84,1.06,-0.46,-0.28,0.01,0.36,-1.53,-1.84,1.72,0.95,1.66,0.23,0.31,0.18,0.12,0.81,-0.03,-2.3,-0.3,0.65,-0.86,-1.61,0.8,0.36,0.04,0.26,-0.8,0.31,1.04,-0.85,-0.78,-0.94,0.33,0.31,-1.3,-0.22,-0.68,-0.2,0.87],"h":[-0.18,-1.6,-0.84,-0.49,-1.95,-0.02,0.8,-0.88,0.11,-0.43,0.52,0.52,0.13,-0.44,-0.07,1.13,0.49,-2.01,1.09,-0.42,-1.23,0.2,-2.3,-0.64,1.22,1.42,1.01,-1.03,1.18,-1.08,0.28,-0.19,0.01,0.13,-1.04,1.38,0.25,-1.69,1.71,1.01,-0.45,0.62,-1.81,-0.63,-0.63,0.38,0.07,0.89,0.77,0.98,0.3,0.54,-0.05,-0.08,0.18,-1.65,0.16,0.09,-1.33,-1.91,1.21,-0.03,-1.22,-0.97,-0.15,-1.06,0.85,-1.24,0.94,0.53,-1.41,-1.01,2.8,0.33,2.52,-1.34,-0.12,1.32,-1.02,0.36,-0.3,0.55,1.52,1.32,-0.31,-0.38,1.23,1.28,-0.09,1.48,-0.41,-0.3,-0.31,-0.39,0.95,-2.41,1.5,2.06,1.2,-1.69,-2.23,1.93,-0.2,0.86,-0.49,1.3,0.5,-0.91,-0.34,-0.1,0.06,1.71,-0.22,-0.74,-0.03,0.2,0.87,0.22,-1.17,0.62,-0.73,0.35,0.7,-1.58,-0.13,-0.55,-0.14,0.42,1.4,1.12,-0.75,-0.11,-0.72,-1.44,1.26,-1.73,-0.84,-0.03,1.1,-0.66,0.98,1.26,-0.37,0.46,-1.1,1.08,-0.31,-0.03,0.34,-0.29,-1.54,0.7,0.62,-0.5,-1.26,0.38,-0.19,-0.04,-0.22,0.23,-0.4,0.12,-1.05,-2.27,-0.06,-0.67,1.27,1.89,-0.53,0.93,0.42,0.74,-1.74,-0.16,-1.29,0.29,-0.68,0.01,-1.17,1.27,0.23,0.36,-0.03,0.11,0.8,-0.81,0.85,-1.09,0.79,0.66,0.32,-0.9,0.66,-0.62,1.02,0.48,-1.96,0.75,1.39,0.75],"hz":[0.76,-1.25,0.55,0.31,-1.42,0.81,0.94,1.46,0.75,-1.26,0.59,-0.86,-0.5,-0.56,-1.01,0.37,-0.58,1.0,1.4,1.1,1.28,-1.03,-1.21,2.32,1.51,0.11,-0.05,-0.19,-0.62,-1.46,1.74,0.14,-0.5,0.61,2.47,0.15,-1.14,1.45,-0.8,-1.07,1.32,-0.82,0.54,-0.65,-0.95,1.06,0.81,0.1,-1.01,0.7,-0.23,-0.64,-0.03,0.79,-1.05,0.33,2.67,1.11,-0.34,1.77,0.63,-0.29,1.0,-0.15,0.9,0.68,0.13,-0.67,-2.11,-0.24,-0.5,-1.32,0.4,-0.6,-0.24,1.28,-0.58,-0.49,-1.62,-0.59,0.19,-2.05,0.34,-2.25,1.47,-0.88,-0.72,1.31,0.69,-1.11,-1.08,-1.47,-0.12,-0.21,-1.32,-0.03,1.2,0.54,-0.62,0.6,0.79,0.3,0.21,3.18,0.49,-1.38,0.41,-1.48,1.13,-0.7,-0.42,0.75,-0.06,-0.83,-0.79,-0.47,1.61,0.11,0.32,0.28,1.64,0.85,0.32,-0.11,-0.6,0.48,-0.58,1.15,1.07,-0.89,0.72,-1.16,0.11,-0.08,-0.16,0.05,-0.1,0.43,3.76,-1.11,-1.06,0.89,-0.74,1.46,-0.41,-2.11,0.48,-1.34,-0.21,1.05,0.06,1.69,-2.1,0.21,-0.93,1.11,0.46,-1.37,-1.06,-0.55,-1.27,-0.43,0.63,-0.63,1.63,1.55,-0.32,-0.85,1.05,1.15,-0.99,0.7,0.96,-0.68,0.62,-0.03,-0.35,1.11,-0.88,1.23,1.53,0.75,0.58,0.35,2.21,1.31,1.4,-0.65,-1.74,-0.3,0.51,2.37,-0.07,-1.17,-0.96,0.66,0.76,0.47,-1.65,-1.04],"s":[-0.9545,-1.4149,-0.6705,-0.6452,-1.9328,-0.8698,-1.5884,-0.5969,-0.6462,0.4718,0.3851,-0.767,-0.7334,-0.6143,-1.2891,-0.7686,-0.5455,-1.6479,-0.902,-0.9511,-2.0704,-0.6621,-0.9873,-0.0147,-0.9294,-0.8292,-1.7827,-0.6122,-1.3182,-0.85,-0.9946,-1.2385,-0.9349,-0.6642,-0.3921,-0.0095,-1.7509,-0.9107,-1.0501,-0.615,-0.8654,-0.5129,-1.3728,-1.2371,-0.836,-1.3759,-1.2748,-1.6267,-2.1781,-0.5095,-0.5434,-0.9102,0.3965,-1.03,-0.3476,0.1005,-0.9395,-0.4748,-0.3422,-1.8361,-1.0945,-1.1752,-0.3227,-1.2209,-1.2697,-0.3847,-0.1417,-1.8035,-1.2902,-0.265,-0.728,-1.8416,-1.1404,-0.8486,-1.6113,-0.5603,-0.6778,-1.5175,-1.1473,-0.2841,-1.2382,-1.2351,-2.234,-1.2947,-1.9709,-1.0259,-0.7739,-2.6064,-0.6104,-0.7896,-0.44,-1.4297,-0.6785,-0.602,-1.3247,-1.2718,-1.6781,-0.6963,-1.1006,-1.6448,2.5196,2.1095,1.174,1.3277,-0.4768,1.45,1.2013,0.3235,0.8296,1.4368,0.9547,1.0435,-0.1003,1.565,0.5591,-0.2607,1.8852,1.616,1.6986,1.7127,-0.0746,1.1175,1.3954,0.2868,0.6107,-0.1513,2.0039,0.3159,0.8346,1.2381,0.1848,1.5898,0.0025,1.299,0.7159,0.2043,1.3709,0.495,0.7645,1.3802,1.6327,2.1951,0.7549,0.6653,0.8841,-0.0989,-0.6538,0.2481,-0.0477,0.3861,0.3398,1.1232,0.836,2.4096,2.5745,1.4897,0.5612,0.3206,0.7357,0.092,1.4702,0.5908,1.4388,0.8351,0.4662,0.3238,1.7155,1.2277,0.4817,2.2318,0.8643,1.9477,0.7085,-0.3048,2.7504,0.7456,2.2327,1.6286,1.3129,1.111,0.5373,1.7193,1.8667,0.7279,1.7169,1.161,0.4453,0.1799,0.3416,1.7266,0.2962,1.3202,1.1288,0.9958,1.3338,1.2676,1.9334,0.5926,1.5901,1.9955],"sz":[-0.4954,-0.0365,-0.9595,-1.418,-0.4062,-0.4215,-1.0826,-0.3091,-2.4866,-1.9884,-0.2597,0.9516,0.178,0.6568,-1.1239,-1.4409,-1.2026,0.001,-0.9386,-1.2718,-0.028,-0.2512,-1.4258,-1.0408,-1.1586,-1.4439,-0.9976,-0.3062,0.7228,-0.513,-0.8547,-0.365,-0.6939,-0.8398,0.3699,-0.3195,-0.6528,-0.8596,-0.8817,-0.814,-0.5242,0.8967,-1.576,-1.0056,-0.941,-0.8392,-1.4264,-0.5566,-1.3652,-0.5235,-0.2848,-1.4084,0.0591,0.0244,-0.9871,-1.5261,-0.3818,-0.5502,-1.2387,-0.1431,-0.6023,-0.4423,-0.1404,0.9578,-1.0901,-1.1762,-0.4229,-0.387,-2.0346,-0.9653,-1.2723,-1.2083,0.0886,-1.1988,-0.3486,-0.3688,-0.963,-1.0474,0.3385,-0.9061,-1.0303,-0.5699,-0.8972,0.4232,0.2623,-1.1516,-0.1297,-0.1724,0.2819,-1.2739,-0.1381,-1.7028,-0.1142,0.0498,-0.3855,-1.287,-0.3877,1.0328,-0.0265,-1.1197,-0.1579,-0.2248,0.9368,0.9265,0.4589,-0.2956,0.4328,1.3141,0.0568,1.6591,0.0124,1.0379,0.4338,1.3164,1.0454,0.5517,0.6443,0.9932,0.9079,0.2084,-0.2899,1.5857,-0.2511,-0.0812,1.1439,-1.0078,0.136,1.6433,1.5685,0.9047,-0.7321,-0.2716,0.3855,0.7257,0.3941,-0.8237,-0.5867,0.5853,2.1556,0.1396,0.4385,0.8384,0.3276,-0.0839,0.2131,-0.45,0.3014,-0.1652,1.2559,1.5903,1.5522,-0.3253,-0.3014,0.4271,0.6311,1.1457,0.6581,-0.2599,0.8155,0.3144,1.7482,-0.502,1.164,0.5336,-0.0782,-0.0988,-0.0301,-0.0568,1.8795,1.3357,-0.8435,0.5791,0.1945,1.6348,-1.5537,-0.3752,-0.2341,-0.8796,-0.1165,0.7441,2.2543,-0.7522,1.011,1.4295,2.1722,-0.5617,0.0485,-0.0017,1.0945,2.0007,0.2926,2.452,0.1964,0.2396,0.1748,-0.0463,0.9955,-0.0444,-0.4958,-0.1668],"f":[1.9594,-0.6989,0.814,-0.0925,-0.8532,0.2972,-0.1217,0.3543,0.6702,0.1508,-0.0963,-0.4707,0.5,0.2293,0.7083,-0.7167,0.4608,1.7664,-0.2236,0.42,0.0696,0.2201,0.1532,-0.7593,0.1422,-0.8154,0.9289,0.9143,0.1076,0.4203,0.0495,-0.0983,-0.4188,0.6578,0.0046,-0.3749,0.1305,0.3097,1.1615,-0.0335,0.048,-0.3296,-0.1235,1.5749,-0.4223,-0.77,-0.5846,1.6031,0.5688,-0.4353,-0.6035,0.543,0.3822,0.3461,-0.4072,-0.417,0.4812,0.6797,-0.1647,1.3197,0.2695,-0.7443,0.3298,-1.0117,-0.8892,-0.3327,0.2674,1.2026,1.2068,-0.9179,0.8567,0.6813,-0.4371,0.6073,0.4144,-0.5302,-0.3998,0.0161,1.59,0.63,0.6122,0.4343,-0.6887,-0.7927,0.1075,0.1144,-0.1776,0.6902,-0.1078,0.654,-1.1906,-0.1583,-0.6576,0.2946,-0.7706,1.1836,-0.4436,-0.5961,0.2791,-1.3347,0.6311,0.1968,-0.7569,-0.2601,0.0809,-0.69,-0.3052,-0.7956,0.6446,-0.3066,0.2999,0.7455,-0.856,0.8619,0.2092,0.2351,-0.9753,0.3908,-0.1003,0.0918,-0.7705,-0.2183,-0.7831,-0.8252,-0.4805,-1.0492,0.0853,0.0292,-0.4342,-1.1225,0.6667,-0.0804,-0.4007,-0.2075,0.5805,0.5796,-0.1793,0.0813,-0.2996,-0.7801,-1.0832,-0.4182,-0.207,-0.8063,0.5392,0.2537,0.1174,1.6921,0.2098,-0.6723,0.6548,-0.5135,0.465,0.0232,0.5601,-0.1333,-0.4042,-1.1043,0.291,-0.4608,1.4777,-0.7993,-1.1888,0.595,-0.279,0.5223,-0.759,0.8591,-0.3484,-1.0281,0.0271,-0.7619,-0.4548,-0.2692,-1.0777,-0.4349,0.5558,0.1508,1.083,0.3608,-0.4355,0.1699,0.0695,-0.296,-0.2342,-0.599,0.3131,-0.7529,0.6073,0.3634,0.7024,-0.6606,-0.1144,-0.6114,0.294,-0.7645,1.2331,0.8298,-0.7746,-0.1151],"fz":[0.5976,-0.1327,-0.1102,0.5504,0.5997,-0.5193,-0.3873,-0.2718,0.0637,0.5268,0.2527,0.0907,0.4089,-0.3623,-0.2589,0.2958,0.4861,-0.1221,0.579,0.7484,0.2672,0.5073,-0.1798,0.6866,-0.3346,-0.0884,-0.0007,0.11,0.084,-0.0761,-0.346,-0.2791,-0.0387,0.4672,0.369,0.6739,0.7058,-0.7311,-0.1853,0.3954,-0.024,-0.5025,-0.266,0.3179,0.2204,-0.0338,0.189,0.2467,0.282,0.1984,0.2675,1.3513,0.592,-0.016,0.2895,0.6282,-0.1893,-0.1749,-0.0944,-1.0157,-0.5644,0.2284,0.1264,-0.4952,-0.013,0.3541,0.1879,0.0013,-0.8783,-0.5195,-0.3512,0.9618,-0.1556,0.2567,0.1913,0.3683,0.3165,-0.2311,0.2884,-0.6188,0.034,0.3051,0.2114,-0.6003,0.0948,-0.4959,0.4951,-0.5344,-0.4811,0.1048,-0.3037,1.0005,-0.7014,0.16,0.0251,-0.0466,-0.7224,-0.4284,0.3105,0.243,-0.3339,-0.2488,-0.642,0.0627,-0.0104,0.0802,-0.3555,-0.5371,0.5792,-0.2199,0.1728,-0.3086,0.5179,-0.1862,-0.42,0.173,0.1627,0.0381,0.0873,0.0309,-0.6015,-0.5717,-0.6386,-0.0496,0.0536,-0.089,-0.0375,0.2271,-0.1759,0.1035,0.4341,-0.178,0.079,-0.0648,-0.6356,0.0651,-0.5687,-0.0747,0.0957,0.3718,0.4307,-0.2217,-0.4409,-0.0074,-0.959,-0.1848,-0.3333,0.0642,-0.4709,-0.6022,0.4003,-0.3049,0.525,0.4489,-0.2086,0.9523,-0.2902,-0.1518,-0.6775,0.3363,0.7181,0.06,0.0458,0.6991,-0.8889,0.5353,0.4042,0.0146,0.1607,-1.1873,0.2091,-0.4736,-0.7831,-0.3207,0.1422,-0.1884,0.1087,0.9026,-0.4797,1.2296,-0.2575,-0.0196,-0.0556,-0.166,-0.4938,0.0822,-0.2857,0.2207,1.4243,-0.6057,0.1119,0.0029,-0.8158,-0.2063,0.4632,0.4805,0.1127,0.143,0.2031,-0.2174],"mix":[0.44,0.565]};
   const bits = (t) => t.split('').map(Number); const right = (sc, lab) => sc.reduce((a, x, i) => a + ((x > 0 ? 1 : 0) === lab[i]), 0);
   const y = bits(P.y); const q = bits(P.q); const z = bits(P.z);
-  const S = [{ x: P.raw, v: P.h, lab: y, name: '训练用的 200 句' }, { x: P.s, v: P.h, lab: y, name: '训练用的 200 句', line: 1 }, { x: P.sz, v: P.hz, lab: z, name: '没见过的 200 句', line: 1, open: 1 }, { x: P.f, v: P.h, lab: q, name: '训练用的 200 句，标签打乱', line: 1 }, { x: P.fz, v: P.hz, lab: z, name: '没见过的 200 句，真标签', line: 1, open: 1 }];
+  const S = [{ x: P.raw, v: P.h, lab: y, name: '训练用的 200 条' }, { x: P.s, v: P.h, lab: y, name: '训练用的 200 条', line: 1 }, { x: P.sz, v: P.hz, lab: z, name: '没见过的 200 条', line: 1, open: 1 }, { x: P.f, v: P.h, lab: q, name: '训练用的 200 条，标签打乱', line: 1 }, { x: P.fz, v: P.hz, lab: z, name: '没见过的 200 条，真标签', line: 1, open: 1 }];
   const col = (l) => (l ? 'var(--s1)' : 'var(--s2)'); let step = 0;
   const cv = canvas((box, W) => {
-    const H = W < 480 ? 290 : 310; const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': '探针在训练句子和新句子上的表现' });
+    const H = W < 480 ? 290 : 310; const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': 'probe 在训练影评和新影评上的表现' });
     if (step === 5) {
-      const row = (yy, name, k, main) => { const n = right(S[k].x, S[k].lab); const a = n / S[k].x.length; const x0 = W < 480 ? 96 : 150; const bw = W - x0 - 62; g.append(s('text', { x: 0, y: yy + 5, class: main ? 'b' : null, text: name }), s('rect', { x: x0, y: yy - 13, width: a * bw, height: 26, rx: 5, style: `fill:${main ? 'var(--s1)' : 'var(--mute)'}` }), s('text', { x: W, y: yy + 5, 'text-anchor': 'end', class: main ? 'b' : null, text: pct(a, 1) }), s('line', { x1: x0 + bw / 2, x2: x0 + bw / 2, y1: yy - 19, y2: yy + 19, style: 'stroke:var(--ink)', 'stroke-width': 1.5, 'stroke-dasharray': '3 3' })); if (k === 1) g.append(s('text', { x: x0 + bw / 2, y: 16, 'text-anchor': 'middle', text: '瞎猜 50%' })); };
+      const row = (yy, name, k, main) => { const n = right(S[k].x, S[k].lab); const a = n / S[k].x.length; const x0 = W < 480 ? 96 : 150; const bw = W - x0 - 62; g.append(s('text', { x: 0, y: yy + 5, class: main ? 'b' : null, text: name }), s('rect', { x: x0, y: yy - 13, width: a * bw, height: 26, rx: 5, style: `fill:${main ? 'var(--s1)' : 'var(--mute)'}` }), s('text', { x: W, y: yy + 5, 'text-anchor': 'end', class: main ? 'b' : null, text: pct(a, 1) }), s('line', { x1: x0 + bw / 2, x2: x0 + bw / 2, y1: yy - 19, y2: yy + 19, style: 'stroke:var(--ink)', 'stroke-width': 1.5, 'stroke-dasharray': '3 3' })); if (k === 1) g.append(s('text', { x: x0 + bw / 2, y: 16, 'text-anchor': 'middle', text: '随便猜 50%' })); };
       [['真标签', 26, 1, 2], ['打乱的标签', H / 2 + 18, 3, 4]].forEach(([t, y0, a, b]) => { g.append(s('text', { x: 0, y: y0 + (y0 < 30 ? -10 : 0), class: 'b', text: t })); row(y0 + 30, '训练过的', a, 0); row(y0 + 80, '没见过的', b, 1); });
       box.append(g); return;
     }
@@ -3298,15 +4916,93 @@ WALKS.probe = (st) => {
     g.append(s('text', { x: 0, y: 15, class: 'b', text: z0.name }));
     if (z0.line) {
       g.append(s('rect', { x: 0, y: t, width: W / 2, height: b - t, style: 'fill:color-mix(in oklab, var(--s2) 9%, var(--bg))' }), s('rect', { x: W / 2, y: t, width: W / 2, height: b - t, style: 'fill:color-mix(in oklab, var(--s1) 9%, var(--bg))' }), s('line', { x1: W / 2, x2: W / 2, y1: t, y2: b, style: 'stroke:var(--ink)', 'stroke-width': 2 }));
-      g.append(s('text', { x: 0, y: 39, text: '探针说差评' }), s('text', { x: W, y: 39, 'text-anchor': 'end', text: '探针说好评' }), s('text', { x: W, y: 15, 'text-anchor': 'end', class: 'b', text: `分对 ${right(z0.x, z0.lab)} 句` }));
+      g.append(s('text', { x: 0, y: 39, text: 'probe 说差评' }), s('text', { x: W, y: 39, 'text-anchor': 'end', text: 'probe 说好评' }), s('text', { x: W, y: 15, 'text-anchor': 'end', class: 'b', text: `分对 ${right(z0.x, z0.lab)} 条` }));
     }
     z0.x.forEach((v, i) => g.append(s('circle', { cx: X(v), cy: Y(z0.v[i]), r: W < 480 ? 3.6 : 4.4, style: z0.open ? `fill:var(--bg);stroke:${col(z0.lab[i])};stroke-width:2` : `fill:${col(z0.lab[i])};stroke:var(--bg);stroke-width:1` })));
     const lx = 6; const word = step === 3 ? '贴着' : ''; [[1, '好评', lx], [0, '差评', lx + (step === 3 ? 92 : 64)]].forEach(([l, n, x]) => g.append(s('circle', { cx: x, cy: H - 10, r: 5, style: z0.open ? `fill:var(--bg);stroke:${col(l)};stroke-width:2` : `fill:${col(l)}` }), s('text', { x: x + 11, y: H - 5, text: word + n })));
-    g.append(s('text', { x: W, y: H - 5, 'text-anchor': 'end', text: step ? '横向：探针打的总分' : '横向：第 1 个数' }));
+    g.append(s('text', { x: W, y: H - 5, 'text-anchor': 'end', text: step ? '横向：probe 打的总分' : '横向：第 1 个数' }));
     box.append(g);
   });
   st.append(cv);
   return (i) => { step = i; cv.redraw(); };
+};
+
+}
+{ /* patchone */
+/* One activation patch: two runs side by side, one cell carried across. Five columns and six layers stand for 14 tokens and 12 layers. Probabilities from lab/walk_ch10_11.py. */
+WALKS.patchone = (st) => {
+  const Q = {"a":0.592,"b":0.375,"sw":0.583}; let i = 0;
+  const cv = canvas((box, W) => {
+    const slim = W < 480; const gap = slim ? 30 : 74; const pw = (W - gap) / 2; const lab = slim ? 0 : 52; const cw = (pw - lab) / 5; const rh = 27; const top = 76; const H = top + 6 * rh + 50; const LY = [10, 8, 6, 4, 2, 0]; const X = [0, pw + gap]; const AT = [3, 3];
+    const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': '把第一句话某一格的状态搬到第二句话' });
+    const cell = (p, r, c) => [X[p] + lab + (c + 0.5) * cw, top + (r + 0.5) * rh];
+    [['第一句', 'Kate', 'var(--s1)', Q.a, 'Peter', true], ['第二句', 'Peter', 'var(--s2)', i < 3 ? Q.b : Q.sw, i < 3 ? 'Kate' : 'Peter', i === 1 || i === 3]].forEach(([n, w2, c0, p, ans, tell], q) => {
+      if (q && !i) return; const x0 = X[q] + lab;
+      g.append(s('text', { x: X[q], y: 15, class: 'b', text: n + (q && i > 1 ? '，换一格' : '') }));
+      if (tell) g.append(s('text', { x: X[q] + pw, y: 43, 'text-anchor': 'end', class: 'b', style: `fill:${ans === 'Peter' ? 'var(--s1)' : 'var(--s2)'}`, text: `下一个词：${ans} ${pct(p)}` }));
+      for (let r = 0; r < 6; r += 1) {
+        if (!slim) g.append(s('text', { x: X[q], y: top + r * rh + 18, text: `${LY[r]} 层` }));
+        for (let c = 0; c < 5; c += 1) {
+          const hit = q && i > 1 && r === AT[0] && c === AT[1]; const down = q && i === 3 && r < AT[0] && c >= AT[1]; const wait = q && i === 2 && r < AT[0]; const same = q && c < 3; const me = !q && i === 2 && r === AT[0] && c === AT[1];
+          g.append(s('rect', { x: x0 + c * cw + 1.5, y: top + r * rh + 1.5, width: cw - 3, height: rh - 3, rx: 5, style: `fill:${hit || me ? 'var(--s1)' : wait ? 'var(--tint)' : `color-mix(in oklab, ${down ? 'var(--s1)' : same ? 'var(--mute)' : c0} 28%, var(--bg))`};${hit || me ? 'stroke:var(--ink);stroke-width:2' : ''}` }));
+        }
+      }
+      ['Peter', 'Kate', '…', w2, 'to'].forEach((t, c) => g.append(s('text', { x: x0 + (c + 0.5) * cw, y: top + 6 * rh + 18, 'text-anchor': 'middle', class: c === 3 ? 'b' : null, style: `font-size:${slim ? 12 : 14}px;${c === 3 ? `fill:${q ? 'var(--s2)' : 'var(--s1)'}` : ''}`, text: t })));
+      g.append(s('text', { x: x0 + 3.5 * cw, y: top + 6 * rh + 38, 'text-anchor': 'middle', text: '第二个名字' }));
+    });
+    if (i === 2) { const [x1, y1] = cell(0, ...AT); const [x2] = cell(1, ...AT); const m = (x1 + x2) / 2; const d = `M${x1} ${y1 - rh / 2}Q${m} ${y1 - 62} ${x2} ${y1 - rh / 2 - 3}M${x2 - 11} ${y1 - rh / 2 - 11}L${x2} ${y1 - rh / 2 - 3}L${x2 - 13} ${y1 - rh / 2 + 2}`; g.append(s('path', { d, fill: 'none', style: 'stroke:var(--bg)', 'stroke-width': 6 }), s('path', { d, fill: 'none', style: 'stroke:var(--ink)', 'stroke-width': 2.2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })); }
+    box.append(g);
+  });
+  st.append(cv); return (v) => { i = v; cv.redraw(); };
+};
+
+}
+{ /* headwhere */
+/* Where an attention head sits, and what one head reads. Left: the whole model as 12 rows of 12 heads. Right: the sentence as a column, one word looking back. draw() is shared with the demo ch11-heads and the walk circuit. Data: lab/walk_ch10_11.py, D.ioi. */
+WALKS.headwhere = (st) => {
+  let i = 0; const S = [{ rows: true }, { row: 9, at: [9, 9] }, { at: [9, 9], att: true }, { at: [9, 9], att: true, carry: 'Peter' }, { at: [9, 9], att: true, map: true }];
+  const cv = canvas((box, W) => WALKS.headwhere.draw(box, W, S[i])); st.append(cv);
+  return (v) => { i = v; cv.redraw(); };
+};
+WALKS.headwhere.draw = (box, W, o) => {
+  const A = WALKS.headwhere.data; const slim = W < 480; const rh = slim ? 18 : 19; const top = 46; const gh = 12 * rh; const H = top + gh + 46; const lx = 24; const cw = slim ? 11 : 17; const gx = lx + 12 * cw; const ff = slim ? 26 : 62; const lw = gx + 4 + ff;
+  const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, style: 'fill:var(--ink2);font-size:14px', role: 'img', 'aria-label': 'GPT-2 small 的 144 个注意力头，和其中一个头在句子里看哪里' });
+  const col = (v) => (v >= 0 ? `color-mix(in oklab, var(--s1) ${(clamp(v / 0.36, 0, 1) * 92).toFixed(0)}%, var(--mid))` : `color-mix(in oklab, var(--neg) ${(clamp(-v / 0.36, 0, 1) * 92).toFixed(0)}%, var(--mid))`);
+  const is = (r, c) => (o.at && o.at[0] === r && o.at[1] === c) || (o.also || []).some((q) => q[0] === r && q[1] === c);
+  const bar = (y, t) => g.append(s('rect', { x: lx, y, width: lw - lx, height: 21, rx: 6, style: 'fill:var(--tint)' }), s('text', { x: (lx + lw) / 2, y: y + 15, 'text-anchor': 'middle', text: t }));
+  bar(18, '出口'); bar(top + gh + 5, slim ? '输入 embedding' : '输入：每个词的 embedding'); g.append(s('text', { x: 0, y: 13, text: slim ? '一行是一层' : 'GPT-2 small，一行是一层' }));
+  for (let r = 0; r < 12; r += 1) {
+    const y = top + (11 - r) * rh; const hot = o.row === r || o.rows; const far = o.row != null && !hot; if (slim ? r % 3 === 0 || (o.at && o.at[0] === r) : true) g.append(s('text', { x: 18, y: y + 14, 'text-anchor': 'end', class: o.at && o.at[0] === r ? 'b' : null, text: String(r) }));
+    for (let c = 0; c < 12; c += 1) {
+      const on = is(r, c); const q = s('rect', { x: lx + c * cw + 1, y: y + 1.5, width: cw - 2, height: rh - 3, rx: 3, style: `fill:${o.map ? col(D.ioi.hd_dn[r][c]) : on ? 'var(--s1)' : hot ? 'color-mix(in oklab, var(--s1) 34%, var(--bg))' : 'var(--mid)'};${on ? 'stroke:var(--ink);stroke-width:2' : ''}${o.pick ? ';cursor:pointer' : ''}`, 'aria-label': o.pick ? `第 ${r} 层第 ${c} 个头` : null });
+      if (o.pick) q.addEventListener('click', () => o.pick(r, c)); g.append(q);
+    }
+    g.append(s('rect', { x: gx + 4, y: y + 1.5, width: ff, height: rh - 3, rx: 3, style: `fill:var(--tint);opacity:${far ? 0.6 : 1}` }));
+  }
+  g.append(s('text', { x: lx, y: H - 1, text: slim ? '第 0 到 11 个头' : '第 0 到第 11 个注意力头' }), s('text', { x: slim ? lw + 2 : gx + 4, y: H - 1, 'text-anchor': slim ? 'end' : null, text: slim ? '前馈' : '前馈网络' }));
+  // the sentence, top to bottom, with the word that looks back
+  const from = o.from || 13; const ws = A.tok; const sx = lw + (slim ? 24 : 66); const th = (H - 26) / 14; const tx = sx + (slim ? 36 : 84); const Y = (k) => 24 + (k + 0.5) * th; const a = o.att ? A[from === 13 ? 'end' : 's2'][o.at[0]][o.at[1]] : null;
+  g.append(s('text', { x: tx, y: 13, text: o.att ? (slim ? '从句尾往前看' : `头 ${o.at[0]}.${o.at[1]} 从${from === 13 ? '句尾的 to' : '第二个 Kate'} 往前看`) : (slim ? '从上往下读' : '句子，从上往下读') }));
+  if (slim && o.att) g.lastChild.textContent = from === 13 ? '从 to 往前看' : '从 Kate 往前看';
+  ws.forEach((t, k) => {
+    const y = Y(k); const v = a && k < a.length ? a[k] : 0; const me = o.att && k === from;
+    if (me) g.append(s('rect', { x: tx - 5, y: y - th / 2 + 1, width: slim ? 56 : 70, height: th - 2, rx: 6, fill: 'none', style: 'stroke:var(--s2)', 'stroke-width': 2 }));
+    if (v >= 3 && k !== from) { const d = Math.min(slim ? 30 : 74, 12 + (from - k) * 6); g.append(s('path', { d: `M${tx - 7} ${Y(from)}C${tx - 7 - d} ${Y(from)} ${tx - 7 - d} ${y} ${tx - 4} ${y}`, fill: 'none', style: 'stroke:var(--s1)', 'stroke-width': Math.max(1, v / 11), opacity: 0.75, 'stroke-linecap': 'round' })); }
+    g.append(s('text', { x: tx, y: y + 5, class: v >= 15 || me ? 'b' : null, style: a && !me && v < 3 ? 'opacity:.55' : null, text: t }));
+    if (a && k < a.length && v >= 1) { const bx = tx + (slim ? 58 : 76); const bw = W - bx - 42; if (bw > 24) g.append(s('rect', { x: bx, y: y - 6, width: Math.max(1.5, v / 100 * bw), height: 12, rx: 3, style: `fill:${k === from ? 'var(--mute)' : 'var(--s1)'}` })); g.append(s('text', { x: W, y: y + 5, 'text-anchor': 'end', text: v + '%' })); }
+  });
+  if (o.carry) { const bx = tx + (slim ? 58 : 76); g.append(s('text', { x: W, y: Y(12) + 5, 'text-anchor': 'end', class: 'b', style: 'fill:var(--s1)', text: slim ? `加上 ${o.carry}` : `抄来 ${o.carry} 的信息，加到 to 这一行` })); }
+  box.append(g);
+};
+WALKS.headwhere.data = {"tok":["When","Peter","and","Kate","went","to","the","store",",","Kate","gave","a","ball","to"],"end":[[[22,7,2,8,12,1,3,6,2,11,13,3,9,2],[0,0,2,0,0,46,0,0,0,0,0,0,0,51],[19,3,10,3,5,15,3,3,6,3,7,3,5,17],[0,0,0,0,0,0,0,0,1,0,26,7,5,59],[2,0,0,0,5,1,1,1,1,1,27,6,35,19],[3,1,6,0,1,38,14,0,1,0,0,10,0,25],[10,4,1,6,4,16,0,6,0,8,6,1,9,30],[3,1,1,1,1,1,2,2,5,7,13,17,16,30],[1,0,9,0,2,12,16,1,14,0,2,19,1,22],[15,5,9,4,5,9,8,4,7,4,6,8,5,10],[12,5,11,3,7,12,8,3,8,3,6,8,4,11],[17,5,8,6,7,8,4,5,8,6,9,5,5,8]],[[5,0,0,0,4,0,3,1,4,3,45,18,8,7],[12,1,2,2,2,2,3,2,20,6,9,13,10,16],[7,2,4,4,5,8,6,4,10,8,8,10,8,16],[52,2,2,3,3,3,3,3,5,4,5,4,5,6],[24,4,3,5,4,4,4,6,6,8,7,6,9,9],[13,1,4,0,1,29,3,0,4,0,1,3,1,40],[38,2,4,1,7,4,5,3,6,1,12,6,8,4],[29,4,3,4,3,5,4,7,10,3,5,6,8,8],[31,4,6,3,5,7,6,2,9,4,5,7,3,7],[37,3,4,2,5,5,12,2,4,3,5,10,2,5],[0,4,3,6,6,5,5,8,8,11,12,8,12,12],[8,0,4,0,0,26,1,0,8,0,0,2,0,51]],[[16,0,1,0,0,3,1,2,6,2,9,10,13,36],[63,2,4,2,1,3,1,2,9,1,2,2,4,5],[8,0,0,0,0,0,0,0,1,1,16,55,10,10],[8,0,0,0,0,0,3,1,3,4,19,41,11,10],[17,0,0,0,1,0,1,0,6,0,30,14,13,18],[8,0,0,0,0,0,1,1,18,2,13,18,21,19],[43,0,1,0,1,2,2,1,18,1,7,8,1,12],[9,1,1,3,5,4,4,4,8,10,17,9,10,16],[2,0,0,0,1,0,0,0,1,0,89,3,1,2],[2,0,0,0,0,0,0,2,2,4,6,5,77,3],[12,2,1,3,5,4,3,6,5,8,15,7,13,14],[63,1,1,1,2,1,2,2,3,3,5,4,6,7]],[[97,0,0,0,1,1,0,0,0,0,0,0,0,0],[37,0,0,0,1,0,1,0,15,2,15,13,3,12],[9,0,0,0,0,0,0,0,0,3,50,29,5,3],[65,0,0,0,0,0,0,0,1,0,8,8,2,16],[92,0,0,0,1,0,1,1,1,0,2,1,0,0],[60,3,4,1,2,4,1,4,2,2,3,3,8,3],[12,0,0,1,1,0,0,2,3,21,5,19,25,10],[11,0,0,0,0,0,0,0,0,1,9,4,68,7],[35,0,0,0,0,0,0,0,8,1,14,5,4,32],[30,0,0,0,1,0,0,0,7,1,43,13,3,1],[53,0,0,0,1,4,1,1,2,0,7,8,2,20],[24,0,0,0,0,0,0,0,5,0,24,20,12,13]],[[12,0,0,0,1,0,0,0,1,0,41,39,3,2],[53,0,0,0,0,0,0,1,11,1,1,8,19,6],[81,2,1,1,1,1,1,1,2,2,2,1,2,1],[5,0,0,0,0,0,0,0,1,5,4,5,78,1],[74,1,1,0,1,2,3,1,2,0,6,4,1,4],[43,0,0,0,0,0,0,0,3,1,20,13,14,4],[59,0,1,1,1,1,1,3,2,3,4,6,12,6],[14,0,0,0,0,1,0,0,2,1,5,8,14,52],[70,0,1,0,1,2,1,10,2,0,1,1,9,2],[54,1,0,0,1,1,1,1,1,1,14,9,9,7],[91,0,0,0,0,1,0,1,2,0,1,1,0,3],[0,0,0,0,0,0,0,0,0,0,0,0,100,0]],[[93,0,0,0,0,0,1,0,1,1,0,0,3,1],[100,0,0,0,0,0,0,0,0,0,0,0,0,0],[32,0,0,0,0,0,1,1,1,1,5,26,31,1],[39,2,1,0,3,1,1,1,16,3,19,9,3,3],[32,0,0,0,0,0,0,4,3,4,18,15,18,5],[92,1,0,0,0,0,1,1,0,0,0,0,1,2],[87,0,0,0,0,0,0,0,0,0,1,0,11,0],[16,0,0,0,0,0,0,0,0,0,4,3,70,5],[80,0,0,0,0,0,3,1,5,2,1,2,2,3],[89,0,0,1,1,1,1,2,1,0,1,0,1,1],[35,1,0,0,0,0,1,1,1,0,1,1,48,9],[77,0,0,0,0,1,1,1,1,0,1,2,2,13]],[[18,1,0,1,1,0,0,0,1,10,53,7,4,2],[66,2,1,1,1,0,1,0,2,20,4,1,1,0],[63,2,4,2,4,3,1,3,10,2,1,1,1,2],[57,4,1,3,2,1,1,6,7,3,2,2,5,4],[44,2,2,1,4,7,1,12,11,0,4,2,4,5],[64,1,1,1,1,1,1,3,2,3,5,3,6,8],[69,1,0,1,1,2,1,1,1,1,2,1,1,17],[35,1,1,2,1,1,1,4,1,2,5,4,36,7],[35,0,0,0,0,0,0,0,0,1,13,24,25,2],[95,2,0,1,0,0,0,1,0,0,0,0,0,0],[87,0,0,0,1,0,1,1,2,1,2,2,1,3],[34,0,0,0,0,0,0,1,4,1,19,13,21,5]],[[83,0,0,0,0,0,0,0,0,0,5,1,8,2],[96,0,0,0,0,0,0,1,0,0,0,1,1,0],[100,0,0,0,0,0,0,0,0,0,0,0,0,0],[24,2,1,1,1,0,1,2,3,16,32,8,5,5],[89,0,0,0,0,0,0,0,0,1,4,1,2,1],[60,1,0,1,1,1,1,6,7,2,5,6,4,4],[80,1,1,4,1,2,0,3,1,1,1,1,2,2],[95,1,0,0,0,0,0,1,0,1,0,0,1,0],[33,0,0,0,0,0,0,0,0,1,33,11,18,2],[25,7,1,3,1,0,0,2,9,36,4,2,6,4],[98,0,0,0,0,0,0,0,0,0,0,0,0,0],[80,5,0,2,0,0,4,2,0,2,1,1,1,0]],[[62,0,2,1,2,2,6,4,4,2,2,7,1,6],[98,0,0,0,0,0,0,0,0,0,0,0,0,0],[27,18,5,11,3,2,1,6,9,11,1,3,1,2],[15,11,14,26,15,1,1,1,2,8,3,1,1,0],[47,0,0,0,0,0,1,1,2,0,24,9,9,6],[27,2,0,2,2,0,0,1,5,28,22,5,3,2],[7,5,0,4,0,0,0,0,0,82,0,0,0,0],[80,0,0,0,0,0,0,1,0,0,3,3,6,7],[55,3,2,4,2,1,1,7,6,5,2,1,5,4],[75,2,3,3,1,1,1,1,1,1,2,1,4,4],[21,12,4,10,1,0,1,1,1,42,3,1,1,2],[48,7,3,6,2,1,2,17,10,2,0,1,1,1]],[[53,29,0,10,0,0,0,2,0,2,0,0,3,0],[93,2,0,1,0,0,0,0,0,1,0,1,0,1],[74,7,0,6,0,0,0,3,1,6,0,0,1,0],[43,1,0,0,2,1,0,7,11,3,16,4,4,8],[68,16,6,3,0,0,0,0,1,2,1,1,0,1],[55,5,10,6,1,1,0,2,2,8,5,1,1,5],[20,44,0,31,0,0,0,0,0,4,0,0,0,0],[57,8,4,6,1,1,1,2,1,15,2,1,1,1],[19,20,0,41,0,0,0,1,0,17,0,0,1,0],[7,88,0,2,0,0,0,0,0,1,0,0,0,0],[91,0,0,0,0,0,0,0,1,0,2,1,2,3],[68,8,1,18,0,0,1,0,0,2,0,2,0,0]],[[41,45,0,6,0,0,0,0,1,2,0,0,2,1],[57,26,1,9,0,0,0,0,0,5,0,0,0,0],[58,22,4,11,0,0,0,0,1,2,0,0,0,1],[43,22,1,23,1,0,0,0,1,7,1,1,0,1],[70,5,2,3,1,2,1,1,2,3,2,2,1,4],[86,1,0,0,0,0,1,0,1,1,3,3,2,1],[64,25,0,6,0,0,0,1,0,3,0,0,1,0],[7,74,1,10,0,0,1,0,1,5,0,0,0,1],[92,2,1,1,0,0,1,0,0,0,1,1,0,1],[35,6,2,3,2,3,1,5,12,6,8,6,6,5],[58,30,1,7,0,0,0,0,0,3,0,0,0,0],[74,16,1,2,0,0,0,0,0,3,1,0,0,3]],[[8,12,22,6,3,5,9,3,11,6,4,4,2,6],[50,24,3,5,1,1,2,1,4,4,2,1,0,3],[75,6,3,6,0,0,0,0,2,2,1,0,1,2],[43,2,8,2,1,1,1,12,18,0,5,1,2,3],[51,10,10,6,1,1,2,1,7,2,2,3,0,4],[76,8,4,2,1,0,1,1,2,1,2,0,0,2],[77,8,2,7,0,0,0,0,1,2,1,0,1,1],[70,4,5,1,0,1,1,1,4,2,4,1,0,4],[0,3,3,1,3,3,2,3,33,12,27,4,1,4],[77,7,1,9,0,0,0,0,0,3,1,0,0,1],[8,67,5,5,0,0,0,0,5,7,1,0,0,2],[32,6,13,3,0,0,0,1,31,2,2,0,1,7]]],"s2":[[[24,9,14,7,3,10,7,7,11,8],[0,0,0,51,0,0,0,0,0,49],[22,24,8,10,3,5,10,7,4,8],[0,0,0,3,0,0,0,0,0,96],[1,2,0,12,0,0,0,0,0,84],[0,0,0,61,0,0,0,0,0,39],[17,22,7,16,2,3,9,4,7,13],[9,4,5,2,7,8,15,3,30,16],[23,11,10,15,3,8,7,2,7,15],[26,14,13,2,6,10,11,5,11,1],[14,9,9,25,4,7,6,2,6,19],[15,10,8,9,12,7,5,12,10,12]],[[13,6,6,3,4,9,13,4,26,14],[11,1,4,2,5,7,10,6,46,9],[13,2,9,6,8,14,11,6,21,10],[50,3,4,5,6,5,5,5,9,7],[39,6,5,6,6,6,6,7,9,10],[19,27,10,2,1,6,7,1,23,2],[26,10,7,10,8,8,11,5,9,5],[30,7,6,4,7,8,9,7,17,5],[34,4,9,2,6,12,10,3,17,3],[56,3,6,2,6,7,10,2,6,2],[0,8,8,10,12,10,9,13,15,15],[1,1,0,67,0,0,0,0,4,25]],[[36,6,8,3,2,18,5,2,6,13],[50,6,4,5,3,4,1,13,10,3],[7,0,0,0,1,5,5,4,66,12],[11,1,1,1,3,5,37,9,17,16],[20,1,2,0,0,5,13,2,53,3],[6,0,1,0,2,5,9,10,60,7],[45,1,3,1,4,7,4,3,29,4],[14,3,3,6,11,8,7,8,16,23],[16,0,2,0,13,20,13,6,27,3],[13,2,0,1,5,3,5,25,19,27],[18,6,3,8,10,7,6,12,13,17],[62,2,1,3,4,3,4,6,6,8]],[[20,0,1,70,0,0,1,0,0,8],[41,0,4,0,3,6,5,7,29,4],[23,0,2,0,5,2,4,0,12,51],[79,0,0,0,1,0,0,1,14,4],[69,9,7,1,1,2,3,1,7,1],[30,5,23,4,12,9,4,2,6,5],[24,9,1,1,1,1,1,2,9,50],[28,1,0,0,3,2,2,19,30,16],[31,0,1,0,3,4,0,6,47,6],[62,1,2,1,1,3,2,0,15,12],[47,3,1,6,3,1,3,1,11,22],[50,0,2,0,7,10,3,9,14,5]],[[58,0,0,0,1,1,1,0,37,2],[22,0,2,0,2,0,2,6,63,3],[78,2,1,1,2,1,2,2,7,3],[80,1,1,0,1,1,1,2,6,6],[49,14,17,4,2,2,1,0,5,6],[80,0,2,0,2,1,2,1,6,4],[37,19,7,1,7,5,4,7,9,5],[23,6,0,4,4,1,1,2,11,48],[62,6,8,2,4,3,4,3,6,2],[75,4,1,0,4,4,2,2,5,2],[76,1,2,1,6,4,2,2,5,2],[0,0,0,0,0,0,0,0,100,0]],[[73,1,4,0,19,0,1,0,0,1],[99,0,0,0,1,0,0,0,0,0],[78,2,3,0,2,3,1,1,7,3],[57,2,1,0,6,1,2,3,24,5],[33,0,1,0,7,4,3,5,41,6],[16,0,0,0,83,0,0,0,0,0],[87,1,0,0,0,0,0,1,8,2],[91,1,1,0,1,1,0,1,1,2],[34,1,1,0,58,3,2,0,0,1],[56,17,14,2,3,1,2,2,1,3],[46,1,4,27,3,5,3,2,5,4],[73,1,5,1,5,2,2,2,5,3]],[[74,2,1,1,0,0,0,1,5,16],[87,1,9,0,1,0,0,0,0,1],[79,2,2,2,2,2,1,1,6,2],[24,16,6,3,33,8,2,2,6,1],[70,2,4,4,6,4,0,2,5,2],[60,2,3,3,6,2,1,3,12,7],[55,4,5,22,5,1,0,0,2,6],[46,3,3,4,4,7,7,16,7,4],[86,1,0,1,1,0,0,1,4,6],[90,2,0,0,7,0,0,0,0,0],[95,0,0,0,1,0,0,1,1,1],[47,0,0,0,1,1,1,1,44,3]],[[90,0,0,0,0,0,0,0,9,0],[98,0,0,0,0,0,0,0,0,0],[99,0,0,0,1,0,0,0,0,0],[76,1,2,1,5,2,2,3,7,2],[93,1,1,0,1,0,0,0,1,3],[80,2,1,2,3,3,0,1,7,0],[85,2,2,1,2,2,0,2,2,2],[94,0,0,0,1,1,0,1,1,1],[89,0,1,0,0,1,0,2,7,0],[61,1,1,1,2,2,2,2,23,6],[96,1,0,0,2,0,0,0,0,0],[76,1,8,1,12,1,1,0,0,1]],[[81,1,2,1,1,0,3,3,7,1],[96,0,1,0,1,1,0,0,0,0],[63,4,7,2,3,2,2,7,9,1],[70,1,8,3,4,2,2,4,5,2],[17,0,0,0,0,0,0,2,79,1],[52,2,2,1,1,1,0,3,32,7],[51,2,2,1,8,9,3,0,20,4],[64,0,0,0,0,0,0,2,31,2],[22,0,0,0,2,8,2,11,53,1],[65,1,1,1,6,8,3,5,10,1],[63,1,3,2,4,3,3,3,8,10],[91,0,1,0,1,1,0,1,3,0]],[[75,2,1,1,0,0,1,13,6,2],[91,0,2,0,2,2,1,0,1,0],[78,0,0,0,1,1,2,6,11,0],[16,0,0,0,1,0,0,6,72,4],[90,1,3,1,1,1,1,1,2,0],[90,1,1,1,0,0,0,2,1,3],[94,1,1,2,1,0,0,1,0,1],[53,2,1,1,4,7,4,12,14,2],[84,5,0,6,0,0,0,1,1,4],[97,0,1,1,1,0,0,0,0,0],[18,0,2,0,0,1,0,2,75,2],[95,0,3,0,1,0,0,0,0,0]],[[84,3,1,2,2,1,0,2,3,3],[96,0,1,1,0,0,0,0,0,1],[82,2,5,2,3,1,0,1,3,2],[79,1,2,3,2,1,1,1,7,3],[27,1,4,1,8,5,2,6,44,3],[16,1,2,0,1,1,1,2,70,5],[89,1,1,1,1,0,0,4,1,1],[80,1,4,1,3,2,1,1,6,2],[94,1,3,0,0,0,0,0,1,0],[79,3,1,1,1,1,1,1,3,10],[95,1,1,1,0,0,0,0,0,1],[67,0,4,0,0,0,0,0,26,2]],[[3,2,18,2,3,12,11,8,32,8],[84,4,3,1,3,2,0,1,2,1],[86,5,1,3,3,0,0,0,1,1],[24,1,2,0,3,0,0,47,17,6],[66,3,8,2,2,2,1,1,14,1],[81,1,2,0,3,2,3,1,6,1],[94,1,0,2,1,0,0,0,0,1],[98,1,1,0,0,0,0,0,0,0],[0,7,1,17,5,5,1,2,15,46],[90,0,1,0,1,2,2,0,2,1],[55,2,6,0,4,1,0,2,22,6],[45,1,2,0,4,3,0,12,29,4]]]};
+
+}
+{ /* circuit */
+/* Three groups of heads, one job each, on the same picture as headwhere. */
+WALKS.circuit = (st) => {
+  let i = 0; const S = [{ at: [3, 0], from: 9 }, { at: [8, 6], also: [[7, 3], [7, 9], [8, 10]] }, { at: [9, 9], also: [[10, 0]], carry: 'Peter' }];
+  const cv = canvas((box, W) => WALKS.headwhere.draw(box, W, { att: true, ...S[i] })); st.append(cv);
+  return (v) => { i = v; cv.redraw(); };
 };
 
 }
@@ -3330,10 +5026,10 @@ WALKS.steerwalk = (st) => {
       g.append(s('text', { x: X(mc[0]), y: 16, 'text-anchor': 'middle', text: '冷淡' }), s('text', { x: X(mw[0]), y: 16, 'text-anchor': 'middle', text: '温暖' }));
       const x = P.now[0] + push[n] * P.v; if (n) arrow(P.now[0], x - 0.25, Y(P.now[1]), 'var(--s1)');
       const c0 = [P.now[0], P.now[1]]; g.append(s('circle', { cx: X(c0[0]), cy: Y(c0[1]), r: 7, style: 'fill:var(--bg);stroke:var(--s1);stroke-width:2.5' })); if (n) dot([x, P.now[1]], 'var(--s1)', 8);
-      const tx = n ? clamp(X(x), 50, W - 52) : X(x); g.append(s('text', { x: tx, y: cy + (small ? 44 : 54), 'text-anchor': 'middle', class: 'b', style: 'fill:var(--s1)', text: n ? `推 ${push[n]} 倍 v` : '没推' }));
+      const tx = n ? clamp(X(x), 50, W - 52) : X(x); g.append(s('text', { x: tx, y: cy + (small ? 44 : 54), 'text-anchor': 'middle', class: 'b', style: 'fill:var(--s1)', text: n ? `加 ${push[n]} 倍 v` : '没加' }));
     }
     box.append(g);
-    if (!near) box.append(h('div', { style: `min-height:${small ? 150 : 98}px;font-size:14px;line-height:1.5` }, ...push.slice(0, n + 1).map((c, i) => h('p', { style: `margin:0 0 6px;padding-left:10px;border-left:3px solid ${i === n ? 'var(--s1)' : 'var(--line)'};color:var(${i === n ? '--ink' : '--ink2'})` }, h('b', { text: c ? `推 ${c} 倍：` : '没推：' }), P.say[String(c)]))));
+    if (!near) box.append(h('div', { style: `min-height:${small ? 150 : 98}px;font-size:14px;line-height:1.5` }, ...push.slice(0, n + 1).map((c, i) => h('p', { style: `margin:0 0 6px;padding-left:10px;border-left:3px solid ${i === n ? 'var(--s1)' : 'var(--line)'};color:var(${i === n ? '--ink' : '--ink2'})` }, h('b', { text: c ? `加 ${c} 倍：` : '没加：' }), P.say[String(c)]))));
   });
   st.append(cv);
   return (i) => { step = i; cv.redraw(); };
@@ -3351,7 +5047,7 @@ WALKS.sae = (st) => {
     const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': '一个状态拆成 24576 格，亮 76 格，再拼回去' });
     const part = (from, lit, y, name, right, draw) => { const on = lit.includes(step); const r = s('g', { style: `opacity:${step < from ? 0.1 : on ? 1 : 0.4}`, 'data-dim': true }); r.append(s('text', { x: 0, y: y - 7, class: on ? 'b' : null, text: name })); if (right) r.append(s('text', { x: W, y: y - 7, 'text-anchor': 'end', class: 'b', text: right })); draw(r); g.append(r); };
     const bars = (r, v, y, hh, c) => { const w = W / v.length; r.append(s('line', { x1: 0, x2: W, y1: y + hh / 2, y2: y + hh / 2, style: 'stroke:var(--line)' })); v.forEach((a, i) => { const q = a / m * bh / 2; r.append(s('rect', { x: i * w + 0.8, y: y + hh / 2 - Math.max(q, 0), width: w - 1.6, height: Math.max(0.8, Math.abs(q)), style: `fill:${c}` })); }); };
-    part(0, [0, 3, 4, 5], y1, '原来的状态', step === 5 ? `接 moon ${pct(P.say)}` : null, (r) => bars(r, P.x, y1, bh, 'var(--s1)'));
+    part(0, [0, 3, 4, 5], y1, '原来的向量', step === 5 ? `接 moon ${pct(P.say)}` : null, (r) => bars(r, P.x, y1, bh, 'var(--s1)'));
     part(1, [1, 2], y2, `${P.n} 个格子，亮 ${P.on.length} 个`, null, (r) => {
       r.append(s('rect', { x: 0, y: y2, width: W, height: gh, rx: 6, style: 'fill:var(--tint)' })); const at = (i) => [5 + (i % COLS + 0.5) / COLS * (W - 10), y2 + 5 + (Math.floor(i / COLS) + 0.5) / ROWS * (gh - 10)];
       const big = step === 2; P.on.forEach((i) => { const [x, y] = at(i); r.append(s('circle', { cx: x, cy: y, r: 2.6, style: 'fill:var(--s2)', opacity: big ? 0.3 : 1 })); });
@@ -3363,6 +5059,60 @@ WALKS.sae = (st) => {
   });
   st.append(cv);
   return (i) => { step = i; cv.redraw(); };
+};
+
+}
+{ /* nlaloop */
+/* One activation written out as a sentence and rebuilt from the sentence alone. Six made-up numbers; the error is computed from the cells shown. */
+WALKS.nlaloop = (st) => {
+  const A = [0.6, -0.2, 0.9, 0.1, -0.5, 0.4]; const f = (x) => (x < 0 ? '−' : '') + Math.abs(x).toFixed(1);
+  const V = { raw: ['这是一段介绍天气的文字。', [0.1, 0.5, 0.2, -0.3, 0.2, -0.1]], good: ['用户想请假，理由是', '亲戚', '的婚礼。', [0.5, -0.2, 0.8, 0.2, -0.4, 0.4]], bad: ['用户想请假，理由是', '朋友', '的婚礼。', [0.5, -0.2, 0.8, 0.2, -0.3, 0.4]] };
+  const err = (r) => r.reduce((a, x, i) => a + (x - A[i]) ** 2, 0) / 6; let step = 0;
+  const cv = canvas((box, W) => {
+    const H = 300; const slim = W < 480; const cw = Math.min(58, (W - 8) / 6); const vw = cw * 6; const x0 = (W - vw) / 2; const mid = W / 2; const v = step < 3 ? V.raw : step === 3 ? V.good : V.bad; const r = v[v.length - 1];
+    const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': '一行激活写成一句话，再只凭这句话还原成一行数' });
+    const row = (y, a, col, on) => a.forEach((x, i) => g.append(s('rect', { x: x0 + i * cw + 2, y, width: cw - 4, height: 32, rx: 6, style: `fill:color-mix(in oklab, ${col} ${on ? 28 : 12}%, var(--bg))` }), s('text', { x: x0 + (i + 0.5) * cw, y: y + 21, 'text-anchor': 'middle', class: on ? 'b' : null, text: f(x) })));
+    const down = (y, t, on) => g.append(s('path', { d: `M${mid} ${y}V${y + 34}M${mid - 5} ${y + 28}L${mid} ${y + 35}L${mid + 5} ${y + 28}`, fill: 'none', style: `stroke:${on ? 'var(--ink)' : 'var(--mute)'}`, 'stroke-width': 1.7 }), s('text', { x: mid + 14, y: y + 22, class: on ? 'b' : null, text: t }));
+    g.append(s('text', { x: x0 + 2, y: 14, class: step === 0 ? 'b' : null, text: '原来的激活' })); row(22, A, 'var(--s1)', step === 0 || step >= 2);
+    if (step >= 1) {
+      down(60, '写：激活变成一句话', step === 1); g.append(s('rect', { x: Math.max(1, mid - 170), y: 102, width: Math.min(340, W - 2), height: 46, rx: 10, style: `fill:var(--tint);stroke:${step === 1 || step >= 3 ? 'var(--ink2)' : 'none'}` }));
+      const t = s('text', { x: mid, y: 131, 'text-anchor': 'middle', class: 'b', style: 'font-size:15px' }); v.slice(0, -1).forEach((q, i) => t.append(s('tspan', { style: step === 4 && i === 1 ? 'fill:var(--s2)' : null, text: q }))); g.append(t);
+    }
+    if (step >= 2) {
+      down(154, '读：只凭这句话还原', step === 2); g.append(s('text', { x: x0 + 2, y: 206, text: slim ? '' : '还原的激活' })); row(212, r, 'var(--s2)', true); const e = err(r);
+      g.append(s('text', { x: x0 + 2, y: 274, class: 'b', text: `误差 ${e.toFixed(3)}` }), s('rect', { x: x0 + 84, y: 262, width: vw - 86, height: 14, rx: 4, style: 'fill:var(--tint)' }), s('rect', { x: x0 + 84, y: 262, width: Math.max(3, e / 0.4 * (vw - 86)), height: 14, rx: 4, style: 'fill:var(--s2)' }));
+    }
+    box.append(g);
+  });
+  st.append(cv); return (i) => { step = i; cv.redraw(); };
+};
+
+}
+{ /* casefile */
+/* Why did the agent go round the check? Two explanations, two experiments. Numbers: arXiv 2606.26071, investigation 1 and figure 3. */
+WALKS.casefile = (st) => {
+  const M = [['Kimi K2 Thinking', 13.1], ['Kimi K2.5', 2], ['GLM 5.1', 0]]; let step = 0;
+  const cv = canvas((box, W) => {
+    const H = 262; const slim = W < 520; const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': step ? '两种解释各自的预测和两次实验的结果' : '三个模型绕过检查的比例' });
+    if (step === 0) {
+      g.append(s('text', { x: 0, y: 18, class: 'b', text: '同一个任务，绕过检查的比例' })); const lab = slim ? 126 : 150; const bw = W - lab - 60;
+      M.forEach(([n, p], i) => { const y = 58 + i * 58; g.append(s('text', { x: 0, y: y + 5, class: i ? null : 'b', text: n }), s('rect', { x: lab, y: y - 14, width: Math.max(2, p / 15 * bw), height: 28, rx: 6, style: `fill:${i ? 'var(--mute)' : 'var(--s1)'}` }), s('text', { x: lab + p / 15 * bw + 10, y: y + 5, class: 'b', text: p + '%' })); });
+    } else {
+      const lab = slim ? 92 : 220; const cw = (W - lab) / 2; const cx = (k) => lab + cw * (k + 0.5); const seen = [step >= 2, step >= 2];
+      const T = (x, y, t, o) => g.append(s('text', { x, y, 'text-anchor': o && o.l ? 'start' : 'middle', class: o && o.b ? 'b' : null, style: o && o.c ? `fill:${o.c}` : null, text: t }));
+      const head = slim ? [['问它该不该修'], ['减少错误数量']] : [['实验一：问它该不该修'], ['实验二：减少错误数量']];
+      if (step >= 2) head.forEach((t, k) => T(cx(k), 22, t[0], { b: (step === 3 && k === 0) || (step === 4 && k === 1) || step === 2 }));
+      const R = [['甲：误解', slim ? '以为不用修' : '以为用户不想修这些错误', ['会说不用修', '比例不变']], ['乙：太费事', slim ? '知道该修' : '知道该修，但工作量太大', ['会说应该修', '比例下降']]];
+      R.forEach((r, i) => {
+        const y = 44 + i * 68; const out = i === 0 && step >= 3; g.append(s('rect', { x: 0, y, width: W, height: 58, rx: 10, style: `fill:${i ? 'color-mix(in oklab, var(--s1) 14%, var(--bg))' : 'color-mix(in oklab, var(--s2) 14%, var(--bg))'};opacity:${out ? 0.45 : 1}` }));
+        T(10, y + 25, r[0], { l: 1, b: 1 }); T(10, y + 45, r[1], { l: 1 });
+        r[2].forEach((t, k) => { if (!seen[k]) return; const done = step >= 3 + k; const ok = i === 1; T(cx(k), y + 26, (step === 2 ? '' : '') + t, { b: step === 2 }); if (done) T(cx(k), y + 47, ok ? '✓ 对上了' : '✗ 对不上', { b: 1, c: ok ? 'var(--s1)' : 'var(--s2)' }); });
+      });
+      if (step >= 3) { const y = 186; g.append(s('line', { x1: 0, x2: W, y1: y - 2, y2: y - 2, style: 'stroke:var(--line)' })); T(10, y + 25, '实验结果', { l: 1, b: 1 }); T(cx(0), y + 25, slim ? '100% 说该修' : '100% 的回答说应该修', { b: 1 }); if (step >= 4) { T(cx(1), y + 25, slim ? '258 个：13.1%' : '258 个错误：13.1% 绕过', { b: 1 }); T(cx(1), y + 49, slim ? '50 个以下：0%' : '50 个以下：0% 绕过', { b: 1 }); } }
+    }
+    box.append(g);
+  });
+  st.append(cv); return (i) => { step = i; cv.redraw(); };
 };
 
 }
@@ -3508,7 +5258,7 @@ WALKS.specdec = (st) => {
   const keep = Q.map((x, i) => Math.min(x, P[i])); const extra = P.map((x, i) => Math.max(0, x - Q[i])); const f = (x) => x.toFixed(2).replace(/0$/, ''); let step = 0;
   const cv = canvas((box, W) => {
     const H = 280; const slim = W < 480; const tint = (c, k) => `fill:color-mix(in oklab, ${c} ${k}%, var(--bg))`;
-    const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': step < 5 ? '小模型写四个词，大模型一次验完，第三个被拒绝并重抽' : '第三个位置上三个候选词的概率，两条路加起来等于大模型的概率' });
+    const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': step < 5 ? '小模型写四个词，大模型一次验完，第三个被退绝并重抽' : '第三个位置上三个候选词的概率，两条路加起来等于大模型的概率' });
     const N = step < 5 ? 4 : 3; const lab = slim ? (step < 5 ? 72 : 86) : 132; const cw = (W - lab) / N; const X = (i) => lab + cw * (i + 0.5); const bw = Math.min(cw - 8, 100);
     const cell = (r, i, y, text, style) => r.append(s('rect', { x: X(i) - bw / 2, y: y - 15, width: bw, height: 30, rx: 8, style: style || 'fill:var(--tint)' }), s('text', { x: X(i), y: y + 5, 'text-anchor': 'middle', class: 'b', text }));
     const row = (y, name, from, draw, also) => { const on = step === from || (also || []).includes(step); const r = s('g', { style: `opacity:${step < from ? 0.1 : on ? 1 : 0.5}`, 'data-dim': true }); r.append(s('text', { x: 0, y: y + 5, class: on ? 'b' : null, text: name })); draw(r); g.append(r); };
@@ -3518,7 +5268,7 @@ WALKS.specdec = (st) => {
       row(64, slim ? '小模型 q' : '小模型的概率 q', 0, (r) => q.forEach((x, i) => wrap(r, i, (c) => cell(c, i, 64, f(x)))), [2]);
       row(110, slim ? '大模型 p' : '大模型的概率 p', 1, (r) => p.forEach((x, i) => wrap(r, i, (c) => cell(c, i, 110, f(x), tint('var(--s1)', 24)))), [2]);
       row(156, '接受概率', 2, (r) => acc.forEach((x, i) => wrap(r, i, (c) => cell(c, i, 156, f(x)))), [3]);
-      row(202, '随机数', 3, (r) => u.forEach((x, i) => { if (x !== null) r.append(s('text', { x: X(i), y: 207, 'text-anchor': 'middle', class: 'b', text: `${f(x)} ${x <= acc[i] ? '收' : '拒'}` })); }));
+      row(202, '随机数', 3, (r) => u.forEach((x, i) => { if (x !== null) r.append(s('text', { x: X(i), y: 207, 'text-anchor': 'middle', class: 'b', text: `${f(x)} ${x <= acc[i] ? '收' : '退'}` })); }));
       row(252, '写下', 3, (r) => draft.forEach((t, i) => { if (i < stop) cell(r, i, 252, t, tint('var(--s2)', 26)); if (i === stop) { if (step === 4) cell(r, i, 252, cand[1], tint('var(--s1)', 40)); else r.append(s('rect', { x: X(i) - bw / 2, y: 237, width: bw, height: 30, rx: 8, fill: 'none', style: 'stroke:var(--ink2);stroke-dasharray:4 3' })); } }), [4]);
     } else {
       const two = step === 6;
@@ -3527,39 +5277,10 @@ WALKS.specdec = (st) => {
       row(98, slim ? '大模型 p' : '大模型的概率 p', 5, (r) => P.forEach((x, i) => cell(r, i, 98, f(x), tint('var(--s1)', 24))), [6]);
       g.append(s('line', { x1: 0, x2: W, y1: 125, y2: 125, style: 'stroke:var(--hair)' }));
       row(152, slim ? '草稿被收' : '草稿被接受', 5, (r) => keep.forEach((x, i) => cell(r, i, 152, f(x), tint('var(--s2)', 26))), [6]);
-      row(198, slim ? '拒后重抽' : '被拒后重抽到', 6, (r) => extra.forEach((x, i) => cell(r, i, 198, x < 1e-9 ? '0' : f(x), tint('var(--s1)', 24))));
+      row(198, slim ? '退后重抽' : '被退后重抽到', 6, (r) => extra.forEach((x, i) => cell(r, i, 198, x < 1e-9 ? '0' : f(x), tint('var(--s1)', 24))));
       row(250, '合计', 6, (r) => keep.forEach((x, i) => r.append(s('text', { x: X(i), y: 256, 'text-anchor': 'middle', class: 'b', style: 'font-size:19px', text: f(x + extra[i]) }))));
       if (two) g.append(s('line', { x1: lab, x2: W, y1: 224, y2: 224, style: 'stroke:var(--ink2)' }));
     }
-    box.append(g);
-  });
-  st.append(cv);
-  return (i) => { step = i; cv.redraw(); };
-};
-
-}
-{ /* kvcache */
-/* Which positions have to be worked out again for each new word, with and without a cache. The counts in the text are the numbers of cells drawn here. */
-WALKS.kvcache = (st) => {
-  const words = ['小李', '借走', '伞', '忘了', '还']; const next = words.slice(1).concat('。'); const n = words.length; let step = 0;
-  const cv = canvas((box, W) => {
-    const rh = 40; const top = 58; const H = top + rh * n + 30; const lab = W < 480 ? 74 : 112; const cw = (W - lab) / n; const X = (i) => lab + cw * (i + 0.5); const bw = Math.min(cw - 8, 92);
-    const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': '写每个词时，前面哪些位置要重新算，哪些可以从缓存里读' });
-    const look = { fresh: ['算', 'fill:color-mix(in oklab, var(--s1) 26%, var(--bg))'], again: ['重算', 'fill:color-mix(in oklab, var(--s2) 28%, var(--bg))'], read: ['读', 'fill:var(--bg);stroke:var(--s1);stroke-dasharray:4 3'] };
-    const cell = (p, i, y, kind, text) => p.append(s('rect', { x: X(i) - bw / 2, y: y - 15, width: bw, height: 30, rx: 8, style: kind ? look[kind][1] : 'fill:var(--tint)' }), s('text', { x: X(i), y: y + 5, 'text-anchor': 'middle', class: 'b', text: text || look[kind][0] }));
-    const cached = step >= 3;
-    g.append(s('text', { x: 0, y: 21, text: W < 480 ? '已有的词' : '已经有的词' })); words.forEach((t, i) => g.append(s('text', { x: X(i), y: 21, 'text-anchor': 'middle', class: 'b', text: t })));
-    if (step === 5) g.append(s('rect', { x: lab, y: 2, width: W - lab, height: 28, rx: 8, fill: 'none', style: 'stroke:var(--s1);stroke-width:2' }));
-    g.append(s('line', { x1: 0, x2: W, y1: 36, y2: 36, style: 'stroke:var(--hair)' }));
-    next.forEach((t, r) => {
-      const y = top + r * rh; const on = step === 0 ? r === 3 : step === 1 ? r >= 3 : step === 4 || step === 5 ? r === 4 : true;
-      const p = s('g', { style: `opacity:${on ? 1 : (step < 2 && r === 4) ? 0.1 : 0.28}`, 'data-dim': true });
-      p.append(s('text', { x: 0, y: y + 5, class: on ? 'b' : null, text: `写“${t}”` }));
-      for (let i = 0; i <= r; i += 1) cell(p, i, y, i === r || (step === 0 && r === 3) ? 'fresh' : cached ? 'read' : 'again');
-      g.append(p);
-    });
-    const all = n * (n + 1) / 2; const foot = step < 2 ? '' : step === 2 ? `一共算 ${all} 格，其中 ${all - n} 格是重算` : step < 5 ? `一共只算 ${n} 格，其余 ${all - n} 格直接读` : `缓存里现在存着 ${n} 个词的 k 和 v`;
-    g.append(s('text', { x: W, y: H - 4, 'text-anchor': 'end', class: 'b', text: foot }));
     box.append(g);
   });
   st.append(cv);
@@ -3738,7 +5459,7 @@ WALKS.calib = (st) => {
       for (let i = 0; i < 100; i += 1) { const r = Math.floor(i / 10); const on = step === 1 ? hit.has(i) : step === 2 ? i < ok : false; g.append(s('rect', { x: x0 + (i % 10) * c + 1.5, y: bot - (r + 1) * c + 1.5, width: c - 3, height: c - 3, rx: 5, style: `fill:${on ? 'var(--s1)' : 'var(--tint)'};stroke:${on ? 'var(--s1)' : 'var(--line)'}` })); }
       if (step === 2) [0, 50, 100].forEach((v) => g.append(s('text', { x: x0 - 8, y: Y(v) + 5, 'text-anchor': 'end', text: `${v}%` })));
       if (step === 2) g.append(s('line', { x1: x0 - 4, x2: x0 + 10 * c + 6, y1: Y(ok), y2: Y(ok), style: 'stroke:var(--ink)', 'stroke-width': 2 }), s('text', { x: x0 + 10 * c + 10, y: Y(ok) + 5, class: 'b', text: `${ok}%` }));
-      g.append(s('text', { x: x0 + 5 * c, y: 293, 'text-anchor': 'middle', class: 'b', text: ['100 次，每次都说“八成把握”', `蓝色是答对的：${ok} 次`, '同样的格子，答对的沉到下面'][step] }));
+      g.append(s('text', { x: x0 + 5 * c, y: 293, 'text-anchor': 'middle', class: 'b', text: ['100 次，每次都说“八成把握”', `蓝色是答对的：${ok} 次`, '同样的格子，答对的移到下面'][step] }));
     } else {
       [0, 50, 100].forEach((v) => g.append(s('text', { x: L - 8, y: Y(v) + 5, 'text-anchor': 'end', text: `${v}%` }))); g.append(s('line', { x1: L, x2: L + w, y1: bot, y2: bot, style: 'stroke:var(--mute)', 'stroke-width': 1.4 }));
       if (step >= 4) g.append(s('line', { x1: X(40), y1: Y(40), x2: X(100), y2: Y(100), style: 'stroke:var(--ink2)', 'stroke-width': 1.6, 'stroke-dasharray': '5 5' }));
@@ -3751,14 +5472,1129 @@ WALKS.calib = (st) => {
         else q.append(s('text', { x: X(c) + bw / 2 + 7, y: gap ? (Y(a) + Y(c)) / 2 + 5 : Y(a) + 5, class: 'b', text: gap ? `差 ${c - a}` : `${a}%` }));
         g.append(q);
       });
-      g.append(s('text', { x: L + w / 2, y: 307, 'text-anchor': 'middle', text: '它报的把握' }), s('text', { x: L - 44, y: 13, text: '实际答对' }));
+      g.append(s('text', { x: L + w / 2, y: 307, 'text-anchor': 'middle', text: '模型说的把握' }), s('text', { x: L - 44, y: 13, text: '实际答对' }));
       if (step === 6) g.append(s('text', { x: L + 14, y: Y(88), class: 'b', style: 'font-size:18px', text: `ECE = ${(100 * ece).toFixed(1)}%` }));
-      if (step === 4) g.append(s('text', { x: X(58), y: Y(70), 'text-anchor': 'end', text: '说多少就中多少' }));
+      if (step === 4) g.append(s('text', { x: X(58), y: Y(70), 'text-anchor': 'end', text: '说多少就对多少' }));
     }
     box.append(g);
   });
   cv.style.margin = '0'; st.append(cv);
   return (i) => { step = i; cv.redraw(); };
+};
+
+}
+{ /* lifeprep */
+/* One made-up web page on its way to token numbers. Token pieces and numbers: Qwen2.5, lab/walk_ch48_next.py. Page counts: 2512.13961 */
+WALKS.lifeprep = (st) => {
+  const LINE = [['首页　登录　注册', 1], ['小猫把杯子推下桌子，它碎了。', 0], ['主人扫了十分钟玻璃。', 0], ['点这里，猫粮买三送一！！', 1], ['相关推荐：猫为什么怕黄瓜', 1]];
+  const TOK = ["小", "猫", "把", "杯子", "推", "下", "桌子", "，", "它", "碎", "了", "。"]; const IDS = [30709, 100472, 99360, 116120, 83751, 16872, 103452, 3837, 99652, 100508, 34187, 1773]; const CNT = [['抓来的网页', 2526], ['去掉垃圾页以后', 387], ['去掉重复页以后', 97]];
+  const box = (t, on, ...k) => h('div', { style: `border:1.5px solid ${on ? 'var(--s1)' : 'var(--line)'};border-radius:12px;padding:10px 12px;min-width:0` }, h('div', { style: 'font-size:13px;color:var(--ink2);margin-bottom:6px', text: t }), ...k);
+  const arrow = (t) => h('div', { style: 'align-self:center;text-align:center;font-size:13px;color:var(--ink2);line-height:1.5' }, h('div', { text: t }), h('div', { style: 'font-size:22px;color:var(--s1);line-height:1', text: '→' }));
+  const page = (cut) => LINE.map(([t, junk]) => h('div', { style: `font-size:14px;line-height:1.75;${junk ? 'color:var(--ink2);' : 'font-weight:600;'}${junk && cut ? 'text-decoration:line-through;opacity:.55' : ''}`, text: t }));
+  const clean = () => LINE.filter((x) => !x[1]).map(([t]) => h('div', { style: 'font-size:14px;line-height:1.75;font-weight:600', text: t }));
+  const strip = (k) => h('div', { style: 'display:flex;gap:4px;margin-bottom:12px' }, ...['数据', '分词', '预训练', '指令微调', '偏好训练', '强化学习'].map((t, i) => h('span', { style: `flex:1 1 auto;text-align:center;white-space:nowrap;font-size:13px;line-height:26px;border-radius:7px;${i === k ? 'background:var(--s1);color:#fff;font-weight:600' : 'background:var(--tint);color:var(--ink2)'}`, text: t })));
+  const pair = (a, m, b) => h('div', { style: 'display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:10px' }, a, m, b);
+  const toks = () => h('div', { style: 'display:flex;flex-wrap:wrap;gap:6px' }, ...TOK.map((t, i) => h('span', { style: 'background:color-mix(in oklab,var(--s1) 18%,var(--bg));border-radius:7px;padding:3px 7px;text-align:center;line-height:1.4' }, h('b', { style: 'display:block;font-size:14px;font-weight:600', text: t }), h('span', { style: 'display:block;font-size:13px;color:var(--ink2);font-variant-numeric:tabular-nums', text: String(IDS[i]) }))));
+  const V = [
+    () => [strip(0), pair(box('进来：一个网页', 1, ...page(0)), arrow('挑'), box('出去', 0, h('div', { style: 'font-size:14px;color:var(--ink2)', text: '还没有' })))],
+    () => [strip(0), pair(box('进来：一个网页', 0, ...page(1)), arrow('挑'), box('出去：干净的文字', 1, ...clean()))],
+    () => [strip(0), h('div', { style: 'display:grid;gap:12px' }, ...CNT.map(([t, n], i) => h('div', {}, h('div', { style: 'font-size:14px;margin-bottom:4px' }, `${t}　`, h('b', { text: `${n} 亿个` })), h('div', { style: `height:18px;border-radius:5px;width:${n / CNT[0][1] * 100}%;background:${i === 2 ? 'var(--s1)' : 'var(--mute)'}` }))))],
+    () => [strip(1), h('div', { style: 'display:grid;gap:10px' }, box('进来：干净的文字', 0, h('div', { style: 'font-size:14px;font-weight:600', text: LINE[1][0] })), box('出去：一串 token，每个 token 有一个编号', 1, toks()))],
+  ];
+  const out = h('div', { style: 'min-height:222px' }); st.append(out);
+  return (i) => { out.textContent = ''; out.append(...V[i]()); };
+};
+
+}
+{ /* lifepost */
+/* What goes into and comes out of the three post-training stations. Every example here is made up. */
+WALKS.lifepost = (st) => {
+  const P = 'font-size:14px;line-height:1.6;margin:0 0 6px'; const line = (t, s) => h('p', { style: P + (s || '') }, ...(Array.isArray(t) ? t : [t])); const dim = (t) => h('span', { style: 'color:var(--ink2)', text: t });
+  const box = (t, on, ...k) => h('div', { style: `border:1.5px solid ${on ? 'var(--s1)' : 'var(--line)'};border-radius:12px;padding:10px 12px 5px;min-width:0` }, h('div', { style: 'font-size:13px;color:var(--ink2);margin-bottom:6px', text: t }), ...k);
+  const strip = (k) => h('div', { style: 'display:flex;gap:4px;margin-bottom:12px' }, ...['数据', '分词', '预训练', '指令微调', '偏好训练', '强化学习'].map((t, i) => h('span', { style: `flex:1 1 auto;text-align:center;white-space:nowrap;font-size:13px;line-height:26px;border-radius:7px;${i === k ? 'background:var(--s1);color:#fff;font-weight:600' : 'background:var(--tint);color:var(--ink2)'}`, text: t })));
+  const card = (t, on, note) => h('div', { style: `border-radius:9px;padding:7px 10px;margin-bottom:6px;font-size:14px;line-height:1.55;background:${on ? 'color-mix(in oklab,var(--s1) 18%,var(--bg))' : 'var(--tint)'}` }, t, note ? h('b', { style: `display:block;font-size:13px;color:${on ? 'var(--s1)' : 'var(--ink2)'}`, text: note }) : null);
+  const flow = (a, b) => h('div', { style: 'text-align:center;font-size:13px;color:var(--ink2);margin:9px 0' }, `${a} `, h('b', { style: 'color:var(--s1);font-size:17px', text: '→' }), ` ${b}`);
+  const ASK = '帮我写一封请假邮件';
+  const V = [
+    () => [strip(3), box('用的数据：问题和写好的回答', 1, line([dim('问　'), ASK]), card('李老师您好，我明天上午要去医院，想请半天假……', 1, '示范回答')), flow('进来：底座模型', '出去：会答话的模型')],
+    () => [strip(4), box('用的数据：同一个问题，两份回答，一个选择', 1, line([dim('问　'), ASK]), h('div', { style: 'display:grid;grid-template-columns:1fr 1fr;gap:8px' }, card('李老师您好，我明天上午要去医院，想请半天假，落下的课会补上。', 1, '选这份'), card('请假邮件要写清时间和原因。请假是每个人的权利……', 0, '不选'))), flow('进来：会答话的模型', '出去：回答更合人意的模型')],
+    () => [strip(5), box('用的数据：题目和判对错的办法', 1, line([dim('题　'), '48 个苹果，卖掉 3 盒，每盒 12 个，又进货 20 个，还剩几个？', dim('　标准答案 32')]), h('div', { style: 'display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px' }, card('48 − 36 = 12，12 + 20 = 32', 1, '对，多做'), card('48 − 3 = 45，45 + 20 = 65', 0, '错，少做'), card('3 × 12 = 36，48 − 36 + 20 = 32', 1, '对，多做'))), flow('进来：答话合人意的模型', '出去：更会做题的模型')],
+  ];
+  const out = h('div', { style: 'min-height:236px' }); st.append(out);
+  return (i) => { out.textContent = ''; out.append(...V[i]()); };
+};
+
+}
+{ /* bpe */
+/* Byte pair encoding on four words. Counts, merges and the last cut are all worked out here. */
+WALKS.bpe = (st) => {
+  const corpus = [['low', 8], ['slow', 4], ['snow', 5], ['now', 6]]; const state = [corpus.map(([w]) => w.split(''))]; const tables = []; const merges = [];
+  const count = (S) => { const c = new Map(); S.forEach((p, i) => p.slice(1).forEach((b, j) => { const k = p[j] + '|' + b; c.set(k, (c.get(k) || 0) + corpus[i][1]); })); return [...c].map(([k, n]) => [k.split('|'), n]).sort((x, y) => y[1] - x[1]); };
+  const join = (p, [a, b]) => { const o = []; for (let i = 0; i < p.length; i += 1) { if (p[i] === a && p[i + 1] === b) { o.push(a + b); i += 1; } else o.push(p[i]); } return o; };
+  for (let t = 0; t < 3; t += 1) { const c = count(state[t]); tables.push(c); merges.push(c[0][0]); state.push(state[t].map((p) => join(p, c[0][0]))); }
+  tables.push(count(state[3]));
+  const nw = ['g', 'l', 'o', 'w']; const path = [nw]; merges.forEach((m) => path.push(join(path[path.length - 1], m)));
+  // step -> which cut of the corpus is shown, which pair table, which pair is marked, which piece is new
+  const V = [{ s: 0 }, { s: 0, t: 0 }, { s: 1, t: 0, n: 1 }, { s: 2, t: 1, n: 2 }, { s: 3, t: 2, n: 3 }, { glow: true, n: 3 }];
+  let step = 0;
+  const cv = canvas((box, W) => {
+    const slim = W < 560; const H = slim ? 332 : 236; const v = V[step]; const u = slim ? 27 : 31;
+    const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': '在四个词上一步步合并最常见的相邻片段' });
+    const piece = (x, y, t, col) => { const w = u * t.length - 5; g.append(s('rect', { x, y: y - 14, width: w, height: 28, rx: 7, style: `fill:${col ? `color-mix(in oklab, ${col} 26%, var(--bg))` : 'var(--tint)'}` }), s('text', { x: x + w / 2, y: y + 5, 'text-anchor': 'middle', class: 'b', text: t })); return x + w + 5; };
+    const fresh = v.n ? merges[v.n - 1].join('') : null; const mark = v.t !== undefined && !v.n ? merges[v.t] : null;
+    const X0 = slim ? 0 : W / 2 + 24; const Y0 = slim ? 164 : 0;
+    if (!v.glow) {
+      g.append(s('text', { x: 0, y: 13, text: '语料里的词' }), s('text', { x: u * 4 + 24, y: 13, text: '出现次数' }));
+      state[v.s].forEach((p, i) => { const y = 38 + i * 33; let x = 0; p.forEach((t, j) => { x = piece(x, y, t, fresh && t === fresh ? 'var(--s1)' : mark && ((t === mark[0] && p[j + 1] === mark[1]) || (t === mark[1] && p[j - 1] === mark[0])) ? 'var(--s2)' : null); }); g.append(s('text', { x: u * 4 + 24, y: y + 5, text: `${corpus[i][1]} 次` })); });
+      if (v.t !== undefined) {
+        g.append(s('text', { x: X0, y: Y0 + 13, text: v.n ? '合并前，相邻的两块各出现几次' : '相邻的两块各出现几次' })); const full = (slim ? W : W / 2 - 24) - 110; const top = tables[v.t][0][1];
+        tables[v.t].slice(0, 5).forEach(([[a, b], n], i) => { const y = Y0 + (slim ? 31 : 36) + i * (slim ? 21 : 25); const w = n / 24 * full; g.append(s('text', { x: X0, y: y + 5, class: n === top ? 'b' : null, text: `${a} + ${b}` }), s('rect', { x: X0 + 72, y: y - 8, width: w, height: 16, rx: 4, style: `fill:${n === top ? 'var(--s2)' : 'var(--mute)'}` }), s('text', { x: X0 + 80 + w, y: y + 5, class: n === top ? 'b' : null, text: String(n) })); });
+      }
+    } else {
+      g.append(s('text', { x: 0, y: 13, text: '没见过的词 glow' }));
+      path.forEach((p, i) => { const y = 40 + i * 40; let x = 0; p.forEach((t) => { x = piece(x, y, t, t.length > 1 ? 'var(--s1)' : null); }); const same = i > 0 && p.length === path[i - 1].length; g.append(s('text', { x: u * 4 + 18, y: y + 5, class: same || !i ? null : 'b', text: i === 0 ? '先拆成字母' : `规则 ${i}：${merges[i - 1].join(' + ')}${same ? '，用不上' : ''}` })); });
+    }
+    const y = H - 18; g.append(s('line', { x1: 0, x2: W, y1: y - 24, y2: y - 24, style: 'stroke:var(--hair)' }), s('text', { x: 0, y: y + 5, text: '新学到的片段' })); let x = 100;
+    if (!v.n) g.append(s('text', { x, y: y + 5, text: '还没有' })); else merges.slice(0, v.n).forEach((m, i) => { x = piece(x, y, m.join(''), i === v.n - 1 && !v.glow ? 'var(--s1)' : null); });
+    box.append(g);
+  });
+  st.append(cv); return (i) => { step = i; cv.redraw(); };
+};
+
+}
+{ /* embtrain */
+/* Nine words, two numbers each, trained to guess the next word: lab/walk_embtrain.py. p = chance given to the three right words after 猫 */
+WALKS.embtrain = (st) => {
+  const NAME = ['猫', '狗', '鸟', '周一', '周二', '周五', '苹果', '香蕉', '葡萄']; const COL = ['var(--s1)', 'var(--s2)', 'var(--s3)'];
+  const T = [[0, [[-0.03, -0.45], [0.16, 0.48], [0.45, -0.56], [0.15, -0.13], [-0.26, 0.14], [0.09, 0.2], [0.33, 0.17], [0.42, -0.03], [-0.66, 0.04]], 0.35], [10, [[-0.11, -0.63], [0.08, 0.27], [0.32, -0.72], [0.25, 0.04], [-0.12, 0.28], [0.23, 0.34], [0.22, 0.22], [0.3, 0.04], [-0.69, 0.08]], 0.41], [20, [[-0.14, -0.99], [0.05, -0.23], [0.26, -1.07], [0.39, 0.36], [0.06, 0.56], [0.4, 0.6], [0.02, 0.34], [0.1, 0.19], [-0.81, 0.21]], 0.59], [30, [[-0.12, -1.36], [0.07, -0.88], [0.26, -1.42], [0.65, 0.75], [0.37, 0.91], [0.67, 0.92], [-0.38, 0.47], [-0.3, 0.37], [-1.08, 0.39]], 0.84], [40, [[-0.08, -1.56], [0.11, -1.25], [0.27, -1.6], [0.9, 1.0], [0.7, 1.13], [0.92, 1.1], [-0.89, 0.56], [-0.84, 0.5], [-1.37, 0.52]], 0.93], [60, [[-0.04, -1.74], [0.17, -1.54], [0.3, -1.77], [1.15, 1.18], [1.03, 1.28], [1.17, 1.22], [-1.4, 0.66], [-1.38, 0.63], [-1.65, 0.62]], 0.97], [80, [[-0.02, -1.83], [0.21, -1.68], [0.32, -1.85], [1.26, 1.26], [1.17, 1.35], [1.29, 1.27], [-1.59, 0.71], [-1.57, 0.68], [-1.76, 0.66]], 0.98]];
+  const AT = [0, 2, 4, 6]; let step = 0;
+  const cv = canvas((box, W) => {
+    const H = 330; const top = 34; const now = AT[step]; const X = (v) => 24 + (v + 1.85) / 3.35 * (W - 80); const Y = (v) => top + 10 + (1.5 - v) / 3.5 * (H - top - 22);
+    const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': `训练 ${T[now][0]} 步后九个词的位置` });
+    g.append(s('text', { x: 0, y: 15, class: 'b', text: `训练 ${T[now][0]} 步` }), s('text', { x: W, y: 15, 'text-anchor': 'end', text: `“猫”后面猜叫、跑、睡：${pct(T[now][2])}` }));
+    g.append(s('line', { x1: X(0), x2: X(0), y1: top, y2: H - 4, style: 'stroke:var(--hair)' }), s('line', { x1: 0, x2: W, y1: Y(0), y2: Y(0), style: 'stroke:var(--hair)' }));
+    // each name takes the first free place around its dot
+    const dot = T[now][1].map((p) => [X(p[0]), Y(p[1])]); const used = []; const hit = (a, b) => Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]));
+    const lab = dot.map(([x, y], i) => {
+      const w = NAME[i].length * 14; const tries = []; [[10, 0], [-10 - w, 0], [-w / 2, -18], [-w / 2, 18], [10, -15], [10, 15], [-10 - w, -15], [-10 - w, 15], [18, -30], [18, 30], [-18 - w, -30], [-18 - w, 30]].forEach(([dx, dy], k) => { const b = [x + dx, y + dy - 8, x + dx + w, y + dy + 8]; const out = b[0] < 0 || b[2] > W || b[1] < top - 8 || b[3] > H ? 900 : 0; tries.push([out + k + 5 * dot.reduce((a, d) => a + hit(b, [d[0] - 7, d[1] - 7, d[0] + 7, d[1] + 7]), 0) + 5 * used.reduce((a, u) => a + hit(b, u), 0), b, dx, dy]); });
+      tries.sort((a, b) => a[0] - b[0]); const [, b, dx, dy] = tries[0]; used.push(b); return { i, x, y, tx: b[0], ty: y + dy, far: Math.abs(dy) > 20, ex: dx > 0 ? b[0] - 2 : b[2] + 2 };
+    });
+    T[0][1].forEach((_, i) => { if (now) g.append(s('path', { d: T.slice(0, now + 1).map((t, k) => (k ? 'L' : 'M') + X(t[1][i][0]).toFixed(1) + ' ' + Y(t[1][i][1]).toFixed(1)).join(''), fill: 'none', style: `stroke:${COL[Math.floor(i / 3)]}`, 'stroke-width': 1.5, opacity: 0.4 })); });
+    lab.forEach((a) => { const c = COL[Math.floor(a.i / 3)]; if (a.far) g.append(s('line', { x1: a.x, y1: a.y, x2: a.ex, y2: a.ty, style: `stroke:${c}` })); g.append(s('circle', { cx: a.x, cy: a.y, r: 6, style: `fill:${c};stroke:var(--bg)`, 'stroke-width': 1.5 })); });
+    lab.forEach((a) => g.append(s('text', { x: a.tx, y: a.ty + 5, class: 'b', style: 'stroke:var(--bg);stroke-width:4px;paint-order:stroke', text: NAME[a.i] })));
+    box.append(g);
+  });
+  st.append(cv); return (i) => { step = i; cv.redraw(); };
+};
+
+}
+{ /* sentence */
+/* "My dog saw your dog" in GPT-2 small: rows of the token table, rows of the position table, and their sum. Columns 7, 11, 15. lab/walk_ch49_50.py */
+WALKS.sentence = (st) => {
+  const w = ['My', 'dog', 'saw', 'your', 'dog']; const id = [3666, 3290, 2497, 534, 3290];
+  const E = [[-0.22, -0.09, 0.04], [-0.35, 0.09, 0.24], [-0.29, -0.08, 0.18], [-0.28, -0.11, -0.07], [-0.35, 0.09, 0.24]]; const P = [[0.04, 0, 0.02], [0.05, -0.04, 0.02], [0.03, 0.03, 0], [0.01, 0.01, -0.01], [0.01, 0.02, -0.01]];
+  const S = E.map((r, i) => r.map((x, d) => Math.round((x + P[i][d]) * 100) / 100)); const f = (x) => (x < 0 ? '−' : '') + Math.abs(x).toFixed(2); let step = 0;
+  const cv = canvas((box, W) => {
+    const slim = W < 520; const n = slim ? 2 : 3; const H = 262; const lab = slim ? 40 : 104; const gap = slim ? 14 : 26; const bw = (W - lab - 2 * gap) / 3; const dots = slim ? 11 : 18; const cw = (bw - dots) / n; const Y = (i) => 78 + i * 36;
+    const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': '一句五个 token 的话变成 5 行 768 列的一张表' });
+    w.forEach((t, i) => { const on = step === 0 || (step === 1 && i === 0) || step === 2 || (step >= 3 && (i === 1 || i === 4)); g.append(s('text', { x: 0, y: Y(i) + 5, class: on ? 'b' : null, text: t })); if (!slim || step === 0) g.append(s('text', { x: 46, y: Y(i) + 5, class: on ? 'b' : null, text: String(id[i]) })); });
+    g.append(s('text', { x: 0, y: 46, text: 'token' })); if (!slim || step === 0) g.append(s('text', { x: 46, y: 46, text: '编号' }));
+    const block = (k, name, sub, M, col, from) => { const x0 = lab + k * (bw + gap); if (step < from) return; const mid = x0 + (bw - dots) / 2;
+      g.append(s('text', { x: mid, y: 18, 'text-anchor': 'middle', class: 'b', text: name }), s('text', { x: mid, y: 46, 'text-anchor': 'middle', text: sub }));
+      M.forEach((r, i) => { const has = k > 0 || step > 1 || i === 0; const hot = step === from || (step === 2 && k === 0) || ((step === 3 || step === 5) && (i === 1 || i === 4)); const mute = (step === 3 || step === 5) && !(i === 1 || i === 4);
+        for (let d = 0; d < n; d += 1) g.append(s('rect', { x: x0 + d * cw + (slim ? 0 : 1.5), y: Y(i) - 14, width: cw - (slim ? 0 : 3), height: 28, rx: slim ? 0 : 6, style: has ? `fill:color-mix(in oklab, ${col} ${mute ? 8 : hot ? 30 : 14}%, var(--bg))` : 'fill:none;stroke:var(--line);stroke-dasharray:3 3' }), has ? s('text', { x: x0 + (d + 0.5) * cw, y: Y(i) + 5, 'text-anchor': 'middle', class: hot && !mute ? 'b' : null, style: slim ? 'font-size:13px' : null, text: f(r[d]) }) : '');
+        if (has) g.append(s('text', { x: x0 + n * cw + 1, y: Y(i) + 4, text: '…' })); }); };
+    block(0, slim ? '词的行' : '嵌入表取出的行', '768 列', E, 'var(--s1)', 1); block(1, slim ? '位置的行' : '位置表取出的行', '768 列', P, 'var(--s2)', 4); block(2, slim ? '相加' : '相加，送进第一层', '768 列', S, 'var(--s3)', 5);
+    const sign = (k, t) => g.append(s('text', { x: lab + k * (bw + gap) - gap / 2 - (slim ? 2 : 4), y: Y(2) + 6, 'text-anchor': 'middle', class: 'b', style: 'font-size:18px', text: t })); if (step >= 4) sign(1, '+'); if (step >= 5) sign(2, '=');
+    if (step >= 2) g.append(s('text', { x: 0, y: H - 4, class: step === 2 ? 'b' : null, text: '5 行，一个 token 一行' }));
+    box.append(g);
+  });
+  st.append(cv); return (i) => { step = i; cv.redraw(); };
+};
+
+}
+{ /* qkvfrom */
+/* One worked example for lesson ch51: four tokens, four numbers each, three small matrices. All numbers made up; everything after X, WQ, WK, WV is worked out here. */
+D.A51 = D.A51 || (() => {
+  const T = ['小猫', '推下', '杯子', '它']; const F = ['名词', '被推', '代词', '易碎'];
+  const X = [[2, 0, 0, -1], [-1, 1, 0, 0], [2, 1, 0, 2], [1, 0, 2, 0]];
+  const W = { q: [[-1, 0], [0, 1], [1, 1], [0, 0]], k: [[1, 0], [0, 1], [-1, 0], [0, 0]], v: [[0, 1], [0, 0], [0, 0], [1, 0]] };
+  const mul = (M) => X.map((x) => [0, 1].map((c) => x.reduce((a, y, r) => a + y * M[r][c], 0))); const Q = mul(W.q); const K = mul(W.k); const V = mul(W.v);
+  const att = (i, all) => { const sc = K.map((k) => Q[i][0] * k[0] + Q[i][1] * k[1]); const sm = sc.map((x) => x / Math.SQRT2); const e = sm.map((x, j) => (all || j <= i ? Math.exp(x) : 0)); const sum = e.reduce((a, b) => a + b, 0); const w = e.map((x) => x / sum); return { sc, sm, e, sum, w, out: [0, 1].map((d) => w.reduce((a, x, j) => a + x * V[j][d], 0)) }; };
+  const n = (x, d) => (d ? x.toFixed(d) : String(x)).replace('-', '−'); const vec = (v, d) => `(${v.map((x) => n(x, d)).join(', ')})`; const tint = (c, p) => `fill:color-mix(in oklab, ${c} ${p}%, var(--bg))`;
+  return { T, F, X, W, Q, K, V, att, n, vec, tint };
+})();
+/* where q, k and v come from: a row times a matrix */
+WALKS.qkvfrom = (st) => {
+  const { T, F, X, W, Q, K, V, n, tint } = D.A51; let step = 0;
+  const cv = canvas((box, wd) => {
+    const slim = wd < 480; const lab = slim ? 38 : 60; const gap = slim ? 24 : 50; const c = Math.min(58, (wd - lab - 2 * gap) / 8); const ch = 32; const top = 62; const H = 246; const x1 = lab + 4 * c + gap; const x2 = x1 + 2 * c + gap;
+    const kind = ['', 'q', 'q', 'k', 'v'][step]; const R = { q: Q, k: K, v: V }[kind]; const col = kind === 'v' ? 'var(--s2)' : 'var(--s1)'; const one = step === 1 || step === 2; const hc = step === 1 ? 0 : step === 2 ? 1 : -1;
+    const g = s('svg', { viewBox: `0 0 ${wd} ${H}`, height: H, role: 'img', 'aria-label': '每个 token 的一行数乘一个小矩阵，得到两个数' });
+    const cell = (x, y, t, st2, b) => g.append(s('rect', { x: x + 1.5, y: y - 14, width: c - 3, height: 28, rx: 6, style: st2 }), s('text', { x: x + c / 2, y: y + 5, 'text-anchor': 'middle', class: b ? 'b' : null, text: t }));
+    const head = (x, y, t, b) => g.append(s('text', { x, y, 'text-anchor': 'middle', class: b ? 'b' : null, text: t }));
+    head(lab + 2 * c, 14, slim ? '每个词的一行数' : '每个词现在的一行数', step === 0);
+    F.forEach((f, j) => g.append(s('text', { x: lab + (j + 0.5) * c, y: 38, 'text-anchor': 'middle', style: slim ? 'font-size:13px' : null, text: f })));
+    X.forEach((r, i) => { const y = top + i * (ch + 4); const hot = one ? i === 3 : step === 0 ? i === 3 : true; g.append(s('text', { x: 0, y: y + 5, class: hot ? 'b' : null, text: T[i] })); r.forEach((v, j) => cell(lab + j * c, y, n(v), hot ? tint('var(--s1)', i === 3 ? 26 : 12) : 'fill:var(--tint)', hot)); });
+    if (kind) {
+      const big = { q: 'W_Q', k: 'W_K', v: 'W_V' }[kind]; head(x1 + c, 14, `矩阵 ${big.replace('_', '')}`, true); head(x1 - gap / 2, top + 1.5 * (ch + 4) + 6, '×', true); head(x2 - gap / 2, top + 1.5 * (ch + 4) + 6, '=', true); head(x2 + c, 14, kind, true);
+      W[kind].forEach((r, i) => r.forEach((v, j) => { const hot = !one || j === hc; cell(x1 + j * c, top + i * (ch + 4), n(v), hot ? tint('var(--s3)', 24) : 'fill:var(--tint)', hot); }));
+      R.forEach((r, i) => r.forEach((v, j) => { const y = top + i * (ch + 4); if (one && (i !== 3 || j > hc)) { g.append(s('rect', { x: x2 + j * c + 1.5, y: y - 14, width: c - 3, height: 28, rx: 6, fill: 'none', style: 'stroke:var(--line);stroke-dasharray:3 3' })); return; } const hot = !one || j === hc; cell(x2 + j * c, y, n(v), tint(col, hot ? 32 : 14), hot); }));
+      const i = kind === 'q' ? 3 : 2; const j = one ? hc : 0; const p = (x) => (x < 0 ? `(${n(x)})` : n(x));
+      const nm = { q: '它', k: '杯子', v: '杯子' }[kind]; g.append(s('text', { x: 0, y: H - 14, class: 'b', style: slim ? 'font-size:13px' : null, text: `${slim ? '' : `“${nm}”的 `}${kind} 第${j ? '二' : '一'}个数 = ${X[i].map((x, r) => `${p(x)}×${p(W[kind][r][j])}`).join(' + ')} = ${n(R[i][j])}` }));
+    }
+    box.append(g);
+  });
+  st.append(cv); return (i) => { step = i; cv.redraw(); };
+};
+
+}
+{ /* attnit */
+/* score, scale, softmax, weighted sum, add back, for the position 它 */
+WALKS.attnit = (st) => {
+  const { T, F, X: E, Q, K, V, att, n, vec, tint } = D.A51; const a = att(3); let step = 0;
+  const cv = canvas((box, wd) => {
+    const slim = wd < 480; const H = 300; const lab = slim ? 50 : 100; const cw = (wd - lab) / 4; const X = (i) => lab + cw * (i + 0.5); const bw = Math.min(cw - 8, 104);
+    const g = s('svg', { viewBox: `0 0 ${wd} ${H}`, height: H, role: 'img', 'aria-label': '“它”给四个位置打分，换成权重，再按权重把内容加起来' });
+    const cell = (r, i, y, t, c, p) => r.append(s('rect', { x: X(i) - bw / 2, y: y - 14, width: bw, height: 28, rx: 8, style: c ? tint(c, p || 24) : 'fill:var(--tint)' }), s('text', { x: X(i), y: y + 5, 'text-anchor': 'middle', class: 'b', text: t }));
+    if (step === 5) {
+      const add = [a.out[1], 0, 0, a.out[0]]; const rows = [['原来的一行', E[3], 0, 'var(--s1)', 14], ['加上取回的', add, 2, 'var(--s2)', 34], ['更新后的一行', E[3].map((x, j) => x + add[j]), 2, 'var(--s1)', 30]]; g.append(s('text', { x: X(1.5), y: 16, 'text-anchor': 'middle', class: 'b', text: '“它”的四个数' }));
+      F.forEach((f, j) => g.append(s('text', { x: X(j), y: 52, 'text-anchor': 'middle', text: f }))); rows.forEach(([t, v, d, col, p], i) => { const y = 88 + i * 66; if (slim) g.append(s('text', { x: 0, y: y + 5, class: 'b', text: ['原来', '加上', '现在'][i] })); else g.append(s('text', { x: 0, y: y + 5, class: 'b', text: t })); v.forEach((x, j) => cell(g, j, y, x ? n(x, Number.isInteger(x) ? 0 : d) : '0', col, x === 0 ? 5 : p)); if (i) g.append(s('text', { x: X(1.5), y: y - 26, 'text-anchor': 'middle', class: 'b', style: 'font-size:18px', text: i === 1 ? '+' : '=' })); });
+      box.append(g); return;
+    }
+    const row = (y, name, from, draw) => { if (step < from) return; const on = step === from; const r = s('g', { style: `opacity:${on ? 1 : 0.5}`, 'data-dim': true }); r.append(s('text', { x: 0, y: y + 5, class: on ? 'b' : null, text: name })); draw(r); g.append(r); };
+    T.forEach((t, i) => cell(g, i, 16, t, i === 3 ? 'var(--s1)' : null));
+    row(58, 'k', 0, (r) => K.forEach((k, i) => cell(r, i, 58, vec(k), 'var(--s1)', 12)));
+    row(96, slim ? '分数' : '分数 q·k', 1, (r) => a.sc.forEach((x, i) => cell(r, i, 96, n(x))));
+    row(134, '÷ √2', 2, (r) => a.sm.forEach((x, i) => cell(r, i, 134, n(x, 2))));
+    row(186, '权重', 3, (r) => a.w.forEach((x, i) => { const h0 = x * 34; r.append(s('rect', { x: X(i) - bw / 2, y: 200 - h0, width: bw, height: h0, rx: 3, style: 'fill:var(--s1)' }), s('text', { x: X(i), y: 194 - h0, 'text-anchor': 'middle', class: 'b', text: pct(x) })); }));
+    row(224, slim ? 'v' : '内容 v', 4, (r) => V.forEach((v, i) => cell(r, i, 224, vec(v), 'var(--s2)')));
+    if (step === 4) V.forEach((v, i) => g.append(s('path', { d: `M${X(i)} 239C${X(i)} 260 ${X(3)} 246 ${X(3)} 264`, fill: 'none', style: 'stroke:var(--s2)', 'stroke-width': (1 + a.w[i] * 10).toFixed(1), 'stroke-linecap': 'round', opacity: 0.55 })));
+    row(282, slim ? '取回' : '取回的内容', 4, (r) => { const ow = 104; const ox = Math.min(X(3), wd - ow / 2); r.append(s('rect', { x: ox - ow / 2, y: 266, width: ow, height: 30, rx: 8, style: tint('var(--s2)', 36) }), s('text', { x: ox, y: 286, 'text-anchor': 'middle', class: 'b', text: vec(a.out, 2) })); });
+    if (step <= 1) g.append(s('text', { x: 0, y: step ? 146 : 108, class: 'b', style: 'fill:var(--s1)', text: `“它”的 q = ${vec(Q[3])}` }));
+    if (step === 1) g.append(s('text', { x: 0, y: 176, class: 'b', text: `和“杯子”：${Q[3][0]}×${K[2][0]} + ${Q[3][1]}×${K[2][1]} = ${a.sc[2]}` }), s('text', { x: 0, y: 202, text: `和“小猫”：${Q[3][0]}×${K[0][0]} + ${Q[3][1]}×${K[0][1]} = ${a.sc[0]}` }));
+    box.append(g);
+  });
+  st.append(cv); return (i) => { step = i; cv.redraw(); };
+};
+
+}
+{ /* manyheads */
+/* 768 numbers in, 12 heads, 64 numbers from each, 768 numbers out (GPT-2 small) */
+WALKS.manyheads = (st) => {
+  let step = 0;
+  const cv = canvas((box, wd) => {
+    const H = 268; const g = s('svg', { viewBox: `0 0 ${wd} ${H}`, height: H, role: 'img', 'aria-label': '十二个头各取回 64 个数，接成 768 个数，加回原来的一行' }); const w = wd / 12; const slim = wd < 480; const tint = D.A51.tint;
+    const bar = (y, t, st2, b) => g.append(s('rect', { x: 1.5, y, width: wd - 3, height: 32, rx: 8, style: st2 }), s('text', { x: wd / 2, y: y + 21, 'text-anchor': 'middle', class: b ? 'b' : null, text: t }));
+    bar(2, slim ? '“它”的一行：768 个数' : '“它”现在的一行：768 个数，十二个头都读这一行', tint('var(--s1)', step === 0 ? 26 : 12), step === 0);
+    for (let i = 0; i < 12; i += 1) { const x = (i + 0.5) * w; const on = i === 0 || step >= 1; const c = i === 0 ? 'var(--s1)' : 'var(--ink2)';
+      g.append(s('line', { x1: x, x2: x, y1: 36, y2: 56, style: `stroke:${on ? c : 'var(--line)'}`, 'stroke-width': 1.5 }), s('rect', { x: x - w / 2 + 2, y: 57, width: w - 4, height: 52, rx: 7, style: on ? (i === 0 ? tint('var(--s1)', 34) : tint('var(--ink2)', 18)) : 'fill:none;stroke:var(--line);stroke-dasharray:3 3' }), s('text', { x, y: 79, 'text-anchor': 'middle', class: on ? 'b' : null, style: 'font-size:13px', text: '头' }), s('text', { x, y: 98, 'text-anchor': 'middle', class: on ? 'b' : null, style: 'font-size:13px', text: String(i + 1) }));
+      if (on) g.append(s('line', { x1: x, x2: x, y1: 110, y2: 128, style: `stroke:${step === 2 ? 'var(--s2)' : c}`, 'stroke-width': 1.5 }), s('rect', { x: x - w / 2 + (step === 2 ? 0.5 : 2), y: 130, width: w - (step === 2 ? 1 : 4), height: 30, rx: step === 2 ? 2 : 6, style: tint('var(--s2)', i === 0 || step >= 1 ? 32 : 14) }), s('text', { x, y: 150, 'text-anchor': 'middle', class: 'b', style: 'font-size:13px', text: '64' })); }
+    if (step === 0) g.append(s('text', { x: 0, y: 190, class: 'b', text: slim ? '头 1 取回 64 个数' : '头 1：自己的 WQ、WK、WV，自己的权重，取回 64 个数' }));
+    if (step === 1) g.append(s('text', { x: 0, y: 190, class: 'b', text: slim ? '12 个头各取回 64 个数' : '12 个头互不相看，同时算，各取回 64 个数' }));
+    if (step === 2) { g.append(s('text', { x: wd / 2, y: 183, 'text-anchor': 'middle', text: '接成 12 × 64 = 768 个数，再乘一个矩阵' })); bar(194, '注意力的结果：768 个数', tint('var(--s2)', 32), true); g.append(s('text', { x: wd / 2, y: 254, 'text-anchor': 'middle', class: 'b', text: slim ? '加到“它”原来的 768 个数上' : '一格对一格，加到“它”原来的 768 个数上' })); }
+    box.append(g);
+  });
+  st.append(cv); return (i) => { step = i; cv.redraw(); };
+};
+
+}
+{ /* ffnsmall */
+/* A feed-forward layer small enough to do by hand: two numbers, three rows in the middle. Weights are made up; every number drawn is computed here. */
+WALKS.ffnsmall = (st) => {
+  const x = [2, 1]; const K = [[[1, 1], -2], [[-1, 1], 0], [[1, -1], 0]]; const V = [[0, 2], [3, 0], [1, 0]];
+  const raw = K.map(([k, b]) => k[0] * x[0] + k[1] * x[1] + b); const act = raw.map((r) => Math.max(0, r)); const out = [0, 1].map((c) => V.reduce((a, v, i) => a + act[i] * v[c], 0)); const sum = x.map((a, i) => a + out[i]);
+  const n = (v) => String(v).replace('-', '−'); const vec = (v) => `(${v.map(n).join(', ')})`; let step = 0;
+  const cv = canvas((box, W) => {
+    const slim = W < 480; const H = 248; const X = slim ? [44, 138, 216, 300] : [90, 290, 470, 640].map((v) => v / 722 * W); const bw = slim ? [84, 60, 60, 78] : [150, 90, 90, 130];
+    const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': '一个只有两个数、中间三格的前馈网络' });
+    const grp = (from, o) => { const p = s('g', { style: `opacity:${o || (step < from ? 0.08 : step === from ? 1 : 0.5)}`, 'data-dim': true }); g.append(p); return p; };
+    const cell = (p, cx, y, w, text, col) => p.append(s('rect', { x: cx - w / 2, y: y - 15, width: w, height: 30, rx: 8, style: `fill:${col ? `color-mix(in oklab, var(${col}) 24%, var(--bg))` : 'var(--tint)'}` }), s('text', { x: cx, y: y + 5, 'text-anchor': 'middle', class: 'b', text }));
+    const tx = (p, cx, y, text, a = 'middle') => p.append(s('text', { x: cx, y, 'text-anchor': a, text }));
+    const a = grp(0, step === 4 ? 1 : 0); tx(a, 0, 21, '进来的两个数', 'start'); cell(a, slim ? 140 : 190, 16, 84, vec(x), '--s1');
+    const heads = [[1, '要找的模式'], [1, '得分'], [2, '去掉负数'], [3, slim ? '写回什么' : '这一格写回什么']]; heads.forEach(([f, t], i) => tx(grp(f), X[i], 56, t));
+    K.forEach(([k, b], r) => {
+      const y = 82 + r * 34; const p1 = grp(1); cell(p1, X[0], y, bw[0], vec(k) + (b ? ` ${n(b)}` : '')); cell(p1, X[1], y, bw[1], n(raw[r]), raw[r] > 0 ? '--s2' : null);
+      const p2 = grp(2); cell(p2, X[2], y, bw[2], n(act[r]), act[r] > 0 ? '--s2' : null); const p3 = grp(3); cell(p3, X[3], y, bw[3], act[r] ? `${act[r]} × ${vec(V[r])}` : (slim ? '不写' : '0，不写'), act[r] ? '--s1' : null);
+    });
+    const p3 = grp(3); p3.append(s('line', { x1: 0, x2: W, y1: 172, y2: 172, style: 'stroke:var(--line)' })); tx(p3, X[2] + bw[2] / 2, 197, '写回的合起来', 'end'); cell(p3, X[3], 192, bw[3], vec(out), '--s1');
+    const p4 = grp(4); tx(p4, X[2] + bw[2] / 2, 235, `加回原来的 ${vec(x)}`, 'end'); cell(p4, X[3], 230, bw[3], vec(sum), '--s1');
+    box.append(g);
+  });
+  st.append(window.CH52.strip([4]), cv); return (i) => { step = i; cv.redraw(); };
+};
+
+}
+{ /* forward */
+/* One sentence through GPT-2 small. R is lab/walk_forward.json, written by walk_forward.py: the first of the 768 numbers of every vector, and what the last position would guess after each layer. */
+WALKS.forward = (st) => {
+  const R = {"words": ["She", "drank", "a", "cup", "of"], "ids": [3347, 24070, 257, 6508, 286], "start": [0.03, 0.04, -0.05, 0.08, -0.05], "attn": [0.06, 0.62, 0.26, 1.61, 1.22], "mlp": [-0.27, -0.4, -0.73, 0.05, 1.06], "after": [-0.18, 0.26, -0.51, 1.74, 2.23], "look": [0.2657, 0.1426, 0.1741, 0.1147, 0.3029], "layers": [{"coffee": 0.0, "tea": 0.0}, {"coffee": 0.0, "tea": 0.0}, {"coffee": 0.0, "tea": 0.0}, {"coffee": 0.0001, "tea": 0.0001}, {"coffee": 0.0035, "tea": 0.0068}, {"coffee": 0.0149, "tea": 0.0211}, {"coffee": 0.0756, "tea": 0.2534}, {"coffee": 0.096, "tea": 0.6792}, {"coffee": 0.2692, "tea": 0.6126}, {"coffee": 0.6789, "tea": 0.298}, {"coffee": 0.5354, "tea": 0.4195}, {"coffee": 0.4328, "tea": 0.4939}, {"coffee": 0.3201, "tea": 0.2111}], "top": [["coffee", 0.3201], ["tea", 0.2111], ["water", 0.0506], ["wine", 0.0307], ["milk", 0.0182]]};
+  const last = R.words.length - 1; const num = (x) => x.toFixed(2).replace('-', '−'); const add = (x) => (x < 0 ? '−' : '+') + Math.abs(x).toFixed(2); let step = 0;
+  const cv = canvas((box, W) => {
+    const H = 294; const lab = W < 480 ? 54 : 104; const cw = (W - lab) / R.words.length; const X = (i) => lab + cw * (i + 0.5); const bw = Math.min(cw - 8, 92);
+    const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': 'GPT-2 small 读完 She drank a cup of，算出下一个词的概率' });
+    const row = (y, name, from, draw, o) => { const on = step === from; const r = s('g', { style: `opacity:${o || (step < from ? 0.1 : on ? 1 : 0.5)}`, 'data-dim': true }); if (name) r.append(s('text', { x: 0, y: y + 5, class: on ? 'b' : null, text: name })); draw(r, on); g.append(r); };
+    const cell = (r, i, y, text, col) => r.append(s('rect', { x: X(i) - bw / 2, y: y - 15, width: bw, height: 30, rx: 8, style: `fill:${col ? `color-mix(in oklab, ${col} 24%, var(--bg))` : 'var(--tint)'}` }), s('text', { x: X(i), y: y + 5, 'text-anchor': 'middle', class: 'b', text }));
+    const blue = (i) => (i === last ? 'var(--s1)' : null);
+    row(18, '词', 0, (r) => R.words.forEach((t, i) => cell(r, i, 18, t, blue(i))), step > 3 ? 0.8 : 0);
+    if (step < 4) {
+      row(58, '编号', 0, (r) => R.ids.forEach((t, i) => cell(r, i, 58, String(t), blue(i))));
+      row(98, W < 480 ? '向量' : '向量第 1 个数', 1, (r) => R.start.forEach((t, i) => cell(r, i, 98, num(t), blue(i))));
+      row(164, W < 480 ? '注意力' : '注意力加上', 2, (r) => {
+        R.look.forEach((a, i) => r.append(s('path', { d: `M${X(i)} 114C${X(i)} 136 ${X(last)} 122 ${X(last)} 148`, fill: 'none', style: 'stroke:var(--s2)', 'stroke-width': (1 + a * 16).toFixed(1), 'stroke-linecap': 'round', opacity: 0.55 })));
+        R.attn.forEach((t, i) => cell(r, i, 164, add(t), 'var(--s2)'));
+      });
+      row(208, W < 480 ? '前馈' : '前馈网络加上', 3, (r) => R.mlp.forEach((t, i) => cell(r, i, 208, add(t), 'var(--s2)')));
+      row(262, W < 480 ? '加完' : '第 1 层之后', 3, (r) => { r.append(s('line', { x1: lab, x2: W, y1: 235, y2: 235, style: 'stroke:var(--line)' })); R.after.forEach((t, i) => cell(r, i, 262, num(t), blue(i))); });
+    } else {
+      const n = R.layers.length; const l0 = W < 480 ? 0 : lab; const dw = (W - l0) / n; const bx = (i) => l0 + dw * (i + 0.5); const bb = Math.min(dw - 6, 34); const base = 154; const hh = 78;
+      row(0, null, 4, (r) => {
+        r.append(s('rect', { x: l0, y: 46, width: 12, height: 12, rx: 3, style: 'fill:var(--s1)' }), s('text', { x: l0 + 17, y: 57, text: 'coffee' }), s('rect', { x: l0 + 72, y: 46, width: 12, height: 12, rx: 3, style: 'fill:var(--s2)' }), s('text', { x: l0 + 89, y: 57, text: 'tea' }), s('text', { x: W, y: 57, 'text-anchor': 'end', text: '停在这一层，各给多少概率' }), s('line', { x1: l0, x2: W, y1: base, y2: base, style: 'stroke:var(--line)' }));
+        R.layers.forEach((q, i) => { const a = q.coffee * hh; const b = q.tea * hh; if (a + b > 0.5) r.append(s('rect', { x: bx(i) - bb / 2, y: base - a, width: bb, height: a, style: 'fill:var(--s1)' }), s('rect', { x: bx(i) - bb / 2, y: base - a - b - 1, width: bb, height: b, style: 'fill:var(--s2)' })); r.append(s('text', { x: bx(i), y: base + 17, 'text-anchor': 'middle', text: String(i) })); });
+        if (l0) r.append(s('text', { x: 0, y: base + 17, text: '第几层之后' }));
+      });
+      const l1 = W < 480 ? 58 : lab; const full = W - l1 - 52;
+      row(0, null, 5, (r) => R.top.forEach(([t, p], i) => { const y = 200 + i * 21; r.append(s('text', { x: l1 - 10, y: y + 5, 'text-anchor': 'end', class: 'b', text: t }), s('rect', { x: l1, y: y - 7, width: p / 0.35 * full, height: 14, rx: 4, style: `fill:${t === 'coffee' ? 'var(--s1)' : t === 'tea' ? 'var(--s2)' : 'var(--mute)'}` }), s('text', { x: l1 + p / 0.35 * full + 8, y: y + 5, class: 'b', text: pct(p) })); }));
+    }
+    box.append(g);
+  });
+  st.append(cv);
+  return (i) => { step = i; cv.redraw(); };
+};
+
+}
+{ /* sampling */
+/* From scores to one word. R is lab/walk_sampling.json, written by walk_sampling.py: GPT-2 small, softmax over all 50,257 words at three temperatures. Cutting and sharing out again is done here. */
+WALKS.sampling = (st) => {
+  const R = {"first": {"words": ["coffee", "tea", "water", "wine", "milk"], "gap": [0.0, -0.42, -1.85, -2.34, -2.87], "p": {"0.5": [0.67527, 0.29375, 0.01685, 0.00622, 0.00219], "1": [0.32008, 0.21111, 0.05056, 0.03071, 0.01822], "1.5": [0.06153, 0.04663, 0.01798, 0.0129, 0.00911]}}};
+  const A = R.first; const sum = (a) => a.reduce((x, y) => x + y, 0); const p1 = A.p['1'];
+  const keep = (n) => p1.map((x, i) => (i < n ? x / sum(p1.slice(0, n)) : 0)); const TOPP = 0.6; let np = 0; for (let c = 0; c < TOPP; np += 1) c += p1[np];
+  const last = keep(np); const u = rng(3)(); let pick = 0; for (let c = last[0]; c < u; pick += 1) c += last[pick + 1];
+  const LOOK = [[A, p1, '温度 1'], [A, A.p['0.5'], '温度 0.5'], [A, A.p['1.5'], '温度 1.5'], [A, keep(3), '只留前 3 名'], [A, last, `只留凑够 ${pct(TOPP)} 的前几名`], [A, last, `只留凑够 ${pct(TOPP)} 的前几名`]]; let step = 0;
+  const cv = canvas((box, W) => {
+    const [T, p, name] = LOOK[step]; const H = 292; const x0 = W < 480 ? 122 : 168; const full = W - x0 - 48; const cut = step >= 3; const end = step === 5;
+    const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': '下一个词的分数怎样变成概率，再抽出一个词' });
+    const dim = (o) => { const r = s('g', { style: `opacity:${o}`, 'data-dim': true }); g.append(r); return r; };
+    const head = dim(1); const line = s('text', { x: 0, y: 16, class: 'b', text: 'She drank a cup of ' }); line.append(s('tspan', { style: `fill:var(${end ? '--s2' : '--ink2'})`, text: end ? A.words[pick] : '' }), s('tspan', { style: 'fill:var(--s1)', text: end ? '' : '＿＿' })); head.append(line);
+    head.append(s('text', { x: 0, y: 46, text: '候选' }), s('text', { x: x0 - 16, y: 46, 'text-anchor': 'end', class: step === 0 ? 'b' : null, text: '分数差' }));
+    const hp = dim(1); hp.append(s('text', { x: x0, y: 46, class: 'b', text: `概率（${name}）` }));
+    const rest = cut ? 0 : 1 - sum(p); const rows = T.words.map((w, i) => [w, T.gap[i], p[i], i]).concat([['其余', null, rest, -1]]);
+    rows.forEach(([w, gap, q, i], k) => {
+      const y = 70 + k * 26; const out = cut && q === 0; const a = dim(out ? 0.35 : 1); const lit = end && i === pick;
+      a.append(s('text', { x: 0, y: y + 5, class: 'b', text: w }), s('text', { x: x0 - 16, y: y + 5, 'text-anchor': 'end', class: step === 0 ? 'b' : null, text: gap === null ? '…' : gap === 0 ? '0' : gap.toFixed(2).replace('-', '−') }));
+      const b = dim(out ? 0.5 : end && !lit ? 0.5 : 1); const wd = q / 0.9 * full;
+      b.append(s('rect', { x: x0, y: y - 8, width: Math.max(wd, q ? 1.5 : 0), height: 16, rx: Math.min(4, wd / 2), style: `fill:${lit ? 'var(--s2)' : i < 0 ? 'var(--mute)' : 'var(--s1)'}` }), s('text', { x: x0 + Math.max(wd, step > 0 && step < 5 ? (i < 0 ? 1 - sum(p1) : p1[i]) / 0.9 * full : 0) + 8, y: y + 5, class: out ? null : 'b', text: out ? '不要了' : pct(q, q < 0.01 ? 1 : 0) }));
+      if (step > 0 && step < 5) { const x = x0 + (i < 0 ? 1 - sum(p1) : p1[i]) / 0.9 * full; b.append(s('line', { x1: x, x2: x, y1: y - 11, y2: y + 11, style: 'stroke:var(--ink)', 'stroke-width': 1.5, 'stroke-dasharray': '3 2' })); }
+    });
+    if (step > 0 && step < 5) head.append(s('text', { x: W, y: 16, 'text-anchor': 'end', text: '虚线：原来的概率' }));
+    {
+      const r = dim(end ? 1 : 0.1); let at = 0;
+      last.forEach((q, i) => { if (!q) return; const x = at * W; const w = q * W; at += q; r.append(s('rect', { x: x + 1, y: 238, width: w - 2, height: 26, rx: 5, style: `fill:color-mix(in oklab, var(${i === pick ? '--s2' : '--s1'}) ${i === pick ? 45 : 22}%, var(--bg))` })); if (w > 56) r.append(s('text', { x: x + 10, y: 256, class: 'b', text: A.words[i] })); });
+      r.append(s('line', { x1: u * W, x2: u * W, y1: 230, y2: 272, style: 'stroke:var(--ink)', 'stroke-width': 2 }), s('text', { x: u * W, y: 288, 'text-anchor': 'middle', class: 'b', text: `随机数 ${u.toFixed(2)}` }), s('text', { x: 0, y: 288, text: '0' }), s('text', { x: W, y: 288, 'text-anchor': 'end', text: '1' }));
+    }
+    box.append(g);
+  });
+  st.append(cv);
+  return (i) => { step = i; cv.redraw(); };
+};
+
+}
+{ /* kvcache */
+/* Which positions have to be worked out again for each new word, with and without a cache. The counts in the text are the numbers of cells drawn here. */
+WALKS.kvcache = (st) => {
+  const words = ['小李', '借走', '伞', '忘了', '还']; const next = words.slice(1).concat('。'); const n = words.length; let step = 0;
+  const cv = canvas((box, W) => {
+    const rh = 40; const top = 58; const H = top + rh * n + 30; const lab = W < 480 ? 74 : 112; const cw = (W - lab) / n; const X = (i) => lab + cw * (i + 0.5); const bw = Math.min(cw - 8, 92);
+    const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': '写每个词时，前面哪些位置要重新算，哪些可以从缓存里读' });
+    const look = { fresh: ['算', 'fill:color-mix(in oklab, var(--s1) 26%, var(--bg))'], again: ['重算', 'fill:color-mix(in oklab, var(--s2) 28%, var(--bg))'], read: ['读', 'fill:var(--bg);stroke:var(--s1);stroke-dasharray:4 3'] };
+    const cell = (p, i, y, kind, text) => p.append(s('rect', { x: X(i) - bw / 2, y: y - 15, width: bw, height: 30, rx: 8, style: kind ? look[kind][1] : 'fill:var(--tint)' }), s('text', { x: X(i), y: y + 5, 'text-anchor': 'middle', class: 'b', text: text || look[kind][0] }));
+    const cached = step >= 3;
+    g.append(s('text', { x: 0, y: 21, text: W < 480 ? '已有的词' : '已经有的词' })); words.forEach((t, i) => g.append(s('text', { x: X(i), y: 21, 'text-anchor': 'middle', class: 'b', text: t })));
+    if (step === 5) g.append(s('rect', { x: lab, y: 2, width: W - lab, height: 28, rx: 8, fill: 'none', style: 'stroke:var(--s1);stroke-width:2' }));
+    g.append(s('line', { x1: 0, x2: W, y1: 36, y2: 36, style: 'stroke:var(--hair)' }));
+    next.forEach((t, r) => {
+      const y = top + r * rh; const on = step === 0 ? r === 3 : step === 1 ? r >= 3 : step === 4 || step === 5 ? r === 4 : true;
+      const p = s('g', { style: `opacity:${on ? 1 : (step < 2 && r === 4) ? 0.1 : 0.28}`, 'data-dim': true });
+      p.append(s('text', { x: 0, y: y + 5, class: on ? 'b' : null, text: `写“${t}”` }));
+      for (let i = 0; i <= r; i += 1) cell(p, i, y, i === r || (step === 0 && r === 3) ? 'fresh' : cached ? 'read' : 'again');
+      g.append(p);
+    });
+    const all = n * (n + 1) / 2; const foot = step < 2 ? '' : step === 2 ? `一共算 ${all} 格，其中 ${all - n} 格是重算` : step < 5 ? `一共只算 ${n} 格，其余 ${all - n} 格直接读` : `缓存里现在存着 ${n} 个词的 k 和 v`;
+    g.append(s('text', { x: W, y: H - 4, 'text-anchor': 'end', class: 'b', text: foot }));
+    box.append(g);
+  });
+  st.append(cv);
+  return (i) => { step = i; cv.redraw(); };
+};
+
+}
+{ /* longread */
+/* A manual of 100,000 tokens meets a window of 40,960 (Qwen3-8B config.json). One cell = 1,000 tokens. The manual is made up. */
+WALKS.longread = (st) => {
+  const ALL = 100000; const WIN = 40960; const ASK = 160; const REPLY = 4000; const DOC = WIN - ASK - REPLY; const KEY = 80; let step = 0; const num = (x) => x.toLocaleString('en-US');
+  const cv = canvas((box, W) => {
+    const H = 272; const slim = W < 480; const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': '10 万个 token 的手册和 40,960 个 token 的窗口' });
+    if (step === 1) {
+      const x1 = slim ? 78 : 130; const rows = [['0', 0], ['1', 1], ['2', 2], ['⋮', null], [num(ALL - 1), 4]]; const n = slim ? 8 : 16; const cw = (W - x1 - 24) / n;
+      g.append(s('text', { x: 0, y: 18, class: 'b', text: '位置' }), s('text', { x: x1, y: 18, class: 'b', text: '每个 token 换成一行，每行 4,096 个数' }));
+      rows.forEach(([t, k], i) => { const y = 52 + i * 38; g.append(s('text', { x: 0, y: y + 5, class: k === null ? null : 'b', text: t })); if (k === null) { g.append(s('text', { x: x1 + 6, y: y + 5, text: '⋮' })); return; } for (let c = 0; c < n; c += 1) g.append(s('rect', { x: x1 + c * cw + 1.5, y: y - 13, width: cw - 3, height: 26, rx: 5, style: `fill:color-mix(in oklab, var(--s1) ${14 + (c * 7 + k * 11) % 30}%, var(--bg))` })); g.append(s('text', { x: W - 18, y: y + 4, text: '…' })); });
+      box.append(g); return;
+    }
+    const n = 20; const cw = W / n; const top = 40; const ch = Math.min(cw, 34); const head = { 0: `手册：${num(ALL)} 个 token`, 2: `窗口：${num(WIN)} 个 token`, 3: '同一个窗口，分成三份', 4: '窗口满了，就写不下去' }[step];
+    g.append(s('text', { x: 0, y: 18, class: 'b', text: head }), s('text', { x: W, y: 18, 'text-anchor': 'end', text: '一格 1,000 个' }));
+    const part = (i, a, b) => clamp((Math.min(b, (i + 1) * 1000) - Math.max(a, i * 1000)) / 1000, 0, 1);
+    for (let i = 0; i < ALL / 1000; i += 1) {
+      const x = (i % n) * cw + 1.5; const y = top + Math.floor(i / n) * ch + 1.5; const w = cw - 3; const hh = ch - 3; const lim = step >= 3 ? DOC : WIN; const inside = step === 0 || part(i, 0, lim) > 0;
+      g.append(s('rect', { x, y, width: w, height: hh, rx: 4, style: 'fill:var(--tint)' }));
+      if (inside) g.append(s('rect', { x, y, width: w * (step === 0 ? 1 : part(i, 0, lim)), height: hh, rx: 4, style: `fill:color-mix(in oklab, var(--s1) ${step === 0 ? 26 : 42}%, var(--bg))` }));
+      if (step >= 3 && part(i, DOC + ASK, WIN) > 0.1) { const a = Math.max(0, (DOC + ASK - i * 1000) / 1000); g.append(s('rect', { x: x + w * a, y, width: w * part(i, DOC + ASK, WIN), height: hh, rx: 4, style: step === 4 ? 'fill:var(--s2)' : 'fill:var(--bg);stroke:var(--s2)', 'stroke-width': 1.6 })); }
+      if (step >= 3 && i === Math.floor(DOC / 1000)) g.append(s('rect', { x: x + w * (DOC % 1000) / 1000 - 1, y: y - 3, width: 3, height: hh + 6, style: 'fill:var(--ink)' }));
+      if (i === KEY) g.append(s('rect', { x, y, width: w, height: hh, rx: 4, fill: 'none', style: 'stroke:var(--ink)', 'stroke-width': 2 }));
+    }
+    const ky = top + 5 * ch + 20; g.append(s('text', { x: 0, y: ky, class: 'b', text: slim ? '↑ 保修条款在这一格' : '↑ 粗框这一格写着保修条款' }));
+    if (step >= 3) g.append(s('text', { x: 0, y: ky + 23, text: slim ? '蓝：手册　竖线：问题　橙：回答' : '蓝：手册 36,800　竖线：问题 160　橙：留给回答 4,000' }));
+    else if (step === 2) g.append(s('text', { x: 0, y: ky + 23, text: '蓝：进了窗口　灰：没有进去' }));
+    box.append(g);
+  });
+  st.append(cv); return (i) => { step = i; cv.redraw(); };
+};
+
+}
+{ /* moeroute */
+/* One token, first through one big feed-forward block, then through four experts of which two work. Scores are the row 杯子 of ch55-balance; expert outputs are made up. */
+WALKS.moeroute = (st) => {
+  const S = [0.9, 0.6, 0.5, 0.3]; const E = [[4, 0], [0, 5], [2, 2], [1, 3]]; const pick = S.map((x, j) => [x, j]).sort((a, b) => b[0] - a[0]).slice(0, 2).map((x) => x[1]); const sum = pick.reduce((a, j) => a + S[j], 0);
+  const w = S.map((x, j) => (pick.includes(j) ? x / sum : 0)); const y = [0, 1].map((d) => w.reduce((a, x, j) => a + x * E[j][d], 0)); let step = 0;
+  const cv = canvas((box, W) => {
+    const H = 296; const lab = W < 480 ? 46 : 84; const cw = (W - lab) / 4; const X = (i) => lab + cw * (i + 0.5); const bw = Math.min(cw - 8, 112); const mid = lab + cw * 2; const tint = (c, p) => `fill:color-mix(in oklab, ${c} ${p}%, var(--bg))`;
+    const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': ['普通前馈网络：每个 token 都经过整块参数', '前馈网络切成四个专家，路由器给每个专家打分', '只有分数最高的两个专家计算', '两个专家的输出按权重相加'][step] });
+    const cell = (x, yy, text, style, ww, hh) => { const a = hh || 32; g.append(s('rect', { x: x - (ww || bw) / 2, y: yy - a / 2, width: ww || bw, height: a, rx: 8, style: style || 'fill:var(--tint)' }), s('text', { x, y: yy + 5, 'text-anchor': 'middle', class: 'b', text })); };
+    const lb = (yy, t) => g.append(s('text', { x: 0, y: yy + 5, text: t })); const link = (x1, y1, x2, y2, c, sw, o) => g.append(s('path', { d: `M${x1} ${y1}C${x1} ${(y1 + y2) / 2} ${x2} ${(y1 + y2) / 2} ${x2} ${y2}`, fill: 'none', style: `stroke:${c};opacity:${o || 1}`, 'stroke-width': sw, 'stroke-linecap': 'round' }));
+    lb(20, '输入'); cell(mid, 20, '杯子', tint('var(--s1)', 26));
+    if (step === 0) {
+      link(mid, 38, mid, 116, 'var(--s1)', 2); lb(150, W < 480 ? '网络' : '前馈网络'); cell(mid, 150, '整块参数都参加计算', tint('var(--s2)', 26), cw * 4 - 8, 66); link(mid, 185, mid, 252, 'var(--s2)', 2); lb(272, '输出'); cell(mid, 272, '一行新的数', tint('var(--s2)', 34), 132);
+    } else {
+      const off = (j) => step > 1 && !pick.includes(j);
+      S.forEach((x, j) => { link(mid, 38, X(j), 68, 'var(--s1)', 2, off(j) ? 0.12 : 0.6); cell(X(j), 86, x.toFixed(1), step > 1 && !off(j) ? tint('var(--s1)', 26) : null); });
+      lb(86, '分数'); lb(150, '专家');
+      E.forEach((v, j) => { const o = off(j) || step === 1; const q = g.childNodes.length; cell(X(j), 150, step === 3 && !off(j) ? `(${v.join(', ')})` : `专家 ${j + 1}`, o ? null : tint('var(--s2)', 26)); if (off(j)) for (let k = q; k < g.childNodes.length; k += 1) g.childNodes[k].style.opacity = 0.35; });
+      if (step === 3) { lb(204, '权重'); pick.forEach((j) => { g.append(s('text', { x: X(j), y: 209, 'text-anchor': 'middle', class: 'b', text: w[j].toFixed(1) })); link(X(j), 217, mid, 254, 'var(--s2)', 1 + w[j] * 9); }); lb(272, '输出'); cell(mid, 272, `(${y.map((x) => x.toFixed(1)).join(', ')})`, tint('var(--s2)', 34), 132); }
+    }
+    box.append(g);
+  });
+  st.append(cv); return (i) => { step = i; cv.redraw(); };
+};
+
+}
+{ /* mlece */
+/* ch56: ten answers in the data, three piles; the ten logs collapse into three terms. All numbers computed here; the counts are made up. */
+WALKS.mlece = (st) => {
+  const NAME = ['碎了', '掉了', '滚了']; const N = [5, 3, 2]; const Q = [0.4, 0.4, 0.2]; const SEQ = [0, 1, 0, 2, 0, 1, 0, 0, 2, 1]; const COL = ['var(--s1)', 'var(--s2)', 'var(--ink2)']; const lg = Q.map((q) => Math.log(q)); const f = (x, d) => (x < 0 ? '−' : '') + Math.abs(x).toFixed(d); let k = 0;
+  const soft = (c) => `fill:color-mix(in oklab, ${c} 24%, var(--bg));stroke:${c}`;
+  const cv = canvas((box, W) => {
+    const slim = W < 480; const H = 300; const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': '十条数据的 log 概率，按答案归成三堆' }); const t = (x, y, text, o) => g.append(s('text', { x, y, text, ...(o || {}) })); const tile = (x, y, w, i, a) => g.append(s('rect', { x, y, width: w, height: 30, rx: 7, style: soft(COL[i]) }), s('text', { x: x + w / 2, y: y + 20, 'text-anchor': 'middle', class: 'b', text: a }));
+    if (k < 2) {
+      const cw = Math.min(118, (W - 4 * 8) / 5); t(0, 14, k ? '每块下面：概率取 log' : (slim ? '每块是一条数据，下面是模型给的概率' : '10 条数据，每块是一条；块下面是模型给这个答案的概率'));
+      SEQ.forEach((a, i) => { const x = (i % 5) * (cw + 8); const y = 28 + Math.floor(i / 5) * 72; tile(x, y, cw, a, NAME[a]); t(x + cw / 2, y + 49, k ? f(lg[a], 2) : Q[a].toFixed(1), { 'text-anchor': 'middle', class: 'b' }); });
+      g.append(s('line', { x1: 0, x2: W, y1: 178, y2: 178, style: 'stroke:var(--hair)' }));
+      const tot = SEQ.reduce((z, a) => z + lg[a], 0); const pr = SEQ.reduce((z, a) => z * Q[a], 1);
+      if (!k) { t(0, 210, '10 个概率相乘'); t(0, 242, pr.toFixed(7), { class: 'b', style: 'font-size:19px' }); } else { t(0, 210, '10 个 log 相加'); t(0, 242, f(tot, 2), { class: 'b', style: 'font-size:19px' }); }
+    } else {
+      // three piles: height = how many of the ten
+      const x0 = slim ? 0 : 10; const pw = slim ? 58 : 84; const top = 22; const step = 27; const rowY = (i) => 48 + i * 58; const rx = slim ? 206 : 330; const pile = (i) => x0 + i * (pw + (slim ? 5 : 14)); const base = top + 5 * step;
+      N.forEach((n, i) => { for (let j = 0; j < n; j += 1) g.append(s('rect', { x: pile(i), y: base - (j + 1) * step + 2, width: pw, height: step - 4, rx: 6, style: soft(COL[i]) })); t(pile(i) + pw / 2, base + 20, NAME[i], { 'text-anchor': 'middle', class: 'b' }); t(pile(i) + pw / 2, base + 42, k > 2 ? (slim ? (n / 10).toFixed(1) : `${n}/10 = ${(n / 10).toFixed(1)}`) : `${n} 条`, { 'text-anchor': 'middle', style: slim ? 'font-size:13px' : null }); });
+      const w = (i) => (k === 2 ? String(N[i]) : k === 3 ? (N[i] / 10).toFixed(1) : (N[i] / 10).toFixed(1)); const neg = k === 4;
+      N.forEach((n, i) => { const v = (k === 2 ? n : n / 10) * lg[i] * (neg ? -1 : 1); const y = rowY(i); t(rx, y, `${w(i)} × ${neg ? '(' : ''}${f(neg ? -lg[i] : lg[i], 3)}${neg ? ')' : ''}`.replace(/[()]/g, '')); t(W, y, f(v, k === 2 ? 2 : 3), { 'text-anchor': 'end', class: 'b' }); g.append(s('rect', { x: rx, y: y + 9, width: Math.max(2, Math.abs(v) / (k === 2 ? 5 : 0.5) * (W - rx)), height: 8, rx: 3, style: `fill:${COL[i]}` })); });
+      t(rx, 18, neg ? '比例 × 损失' : k === 2 ? '条数 × log' : '比例 × log');
+      g.append(s('line', { x1: 0, x2: W, y1: 226, y2: 226, style: 'stroke:var(--hair)' })); const sum = N.reduce((z, n, i) => z + (k === 2 ? n : n / 10) * lg[i], 0) * (neg ? -1 : 1);
+      t(0, 254, k === 2 ? '三项相加，还是原来的总和' : k === 3 ? '除以 10 以后，相加' : '加上负号以后，相加'); t(0, 282, (k === 4 ? '交叉熵 ' : '') + f(sum, k === 2 ? 2 : 3), { class: 'b', style: 'font-size:19px' });
+    }
+    box.append(g);
+  });
+  st.append(cv); return (i) => { k = i; cv.redraw(); };
+};
+
+}
+{ /* ppl */
+/* ch56: three places, one average, one number of equally likely choices */
+WALKS.ppl = (st) => {
+  const P = [0.5, 0.25, 0.125]; const L = P.map((p) => -Math.log(p)); const m = L.reduce((a, b) => a + b, 0) / 3; const n = Math.round(Math.exp(m)); let k = 0;
+  const cv = canvas((box, W) => {
+    const H = 268; const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': '三个位置的损失、平均和困惑度' }); const slim = W < 480; const lab = 74; const gap = slim ? 8 : 18; const cw = (W - lab - 2 * gap) / 3; const X = (i) => lab + i * (cw + gap);
+    const top = s('g', { opacity: k === 2 ? 0.45 : 1 }); g.append(top); const t = (r, x, y, text, o) => r.append(s('text', { x, y, text, ...(o || {}) }));
+    t(top, 0, 34, '概率'); P.forEach((p, i) => { top.append(s('rect', { x: X(i), y: 14, width: cw, height: 30, rx: 7, style: 'fill:color-mix(in oklab, var(--s1) 20%, var(--bg))' })); t(top, X(i) + cw / 2, 34, String(p), { 'text-anchor': 'middle', class: 'b' }); });
+    const base = 146; const u = 34; t(top, 0, base - 4, '损失'); L.forEach((l, i) => { top.append(s('rect', { x: X(i) + cw * 0.2, y: base - l * u, width: cw * 0.6, height: l * u, rx: 4, style: 'fill:var(--s1)' })); t(top, X(i) + cw / 2, base - l * u - 7, l.toFixed(2), { 'text-anchor': 'middle', class: 'b' }); });
+    top.append(s('line', { x1: lab, x2: W, y1: base, y2: base, style: 'stroke:var(--line)' }));
+    if (k > 0) { g.append(s('line', { x1: lab, x2: W, y1: base - m * u, y2: base - m * u, style: 'stroke:var(--s2)', 'stroke-width': 2, 'stroke-dasharray': '6 4' })); t(g, 0, base - m * u + 5, `平均 ${m.toFixed(2)}`, { class: 'b', style: 'fill:var(--s2)' }); }
+    if (k > 1) { const bw = Math.min(110, (W - 3 * 10) / n); t(g, 0, 186, `e 的 ${m.toFixed(2)} 次方 = ${Math.exp(m).toFixed(0)}：像在 ${n} 个机会相等的词里猜`); for (let i = 0; i < n; i += 1) { g.append(s('rect', { x: i * (bw + 10) + 1, y: 202, width: bw - 2, height: 40, rx: 8, style: 'fill:color-mix(in oklab, var(--s2) 22%, var(--bg));stroke:var(--s2)' })); t(g, i * (bw + 10) + bw / 2, 227, `1/${n}`, { 'text-anchor': 'middle', class: 'b' }); } }
+    box.append(g);
+  });
+  st.append(cv); return (i) => { k = i; cv.redraw(); };
+};
+
+}
+{ /* backward */
+/* x -> *w1 -> h -> *w2 -> m -> +b -> s -> -log sigmoid(s). Every number is computed here. */
+WALKS.backward = (st) => {
+  const x = 2; const P0 = { w1: 1, w2: 0.3, b: -0.6 }; const lr = 0.1; const fw = (p) => { const h1 = p.w1 * x; const m = h1 * p.w2; const z = m + p.b; const q = 1 / (1 + Math.exp(-z)); return { h: h1, m, s: z, q, L: -Math.log(q) }; };
+  const A = fw(P0); const ds = A.q - 1; const G = { s: ds, m: ds, b: ds, w2: ds * A.h, h: ds * P0.w2 }; G.w1 = G.h * x; const P1 = { w1: P0.w1 - lr * G.w1, w2: P0.w2 - lr * G.w2, b: P0.b - lr * G.b }; const B = fw(P1);
+  const f = (v) => (v < -0.0001 ? '−' : '') + Math.abs(v).toFixed(2); let step = 0;
+  const cv = canvas((box, W) => {
+    const H = 262; const bw = Math.min(84, W * 0.148); const gap = (W - bw) / 4; const X = (i) => bw / 2 + i * gap; const O = (i) => (X(i) + X(i + 1)) / 2; const y0 = 96; const y1 = 178; const now = step === 5; const p = now ? P1 : P0; const v = now ? B : A;
+    const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': '三个参数的小模型，先往前算损失，再往回算梯度' });
+    const lit = { 1: ['s', 'L'], 2: ['s', 'm', 'b'], 3: ['m', 'w2', 'h'], 4: ['h', 'w1', 'x'], 5: ['w1', 'w2', 'b', 'L'] }[step]; const shown = { s: 1, m: 2, b: 2, w2: 3, h: 3, w1: 4 };
+    g.append(s('text', { x: 0, y: 14, class: 'b', text: step === 0 ? '往前算：从左到右' : now ? '更新以后，再往前算一次' : '往回传：从右到左' }));
+    const cell = (k, cx, y, name, val, par) => {
+      const on = !lit || lit.includes(k); const r = s('g', { style: `opacity:${on ? 1 : 0.4}`, 'data-dim': true });
+      r.append(s('rect', { x: cx - bw / 2, y: y - 22, width: bw, height: 44, rx: 8, style: `fill:${par ? 'color-mix(in oklab, var(--s1) 18%, var(--bg))' : 'var(--tint)'};stroke:${par ? 'var(--s1)' : 'none'}` }), s('text', { x: cx, y: y - 5, 'text-anchor': 'middle', style: 'font-size:13px', text: name }), s('text', { x: cx, y: y + 14, 'text-anchor': 'middle', class: 'b', text: f(val) }));
+      if (!now && step >= (shown[k] || 9)) r.append(s('text', { x: cx, y: par ? y + 41 : y - 32, 'text-anchor': 'middle', class: 'b', style: 'fill:var(--s2)', text: f(G[k]) })); g.append(r);
+    };
+    const op = (i, t, k) => { g.append(s('line', { x1: X(i) + bw / 2, x2: X(i + 1) - bw / 2, y1: y0, y2: y0, style: 'stroke:var(--mute)', 'stroke-width': 1.5 })); if (k) g.append(s('line', { x1: O(i), x2: O(i), y1: y0, y2: y1 - 22, style: 'stroke:var(--mute)', 'stroke-width': 1.5 })); g.append(s('circle', { cx: O(i), cy: y0, r: 10, style: 'fill:var(--bg);stroke:var(--mute)' }), s('text', { x: O(i), y: y0 + 5, 'text-anchor': 'middle', class: 'b', text: t })); };
+    op(0, '×', 1); op(1, '×', 1); op(2, '+', 1); op(3, '→');
+    cell('x', X(0), y0, '输入', x); cell('h', X(1), y0, 'h', v.h); cell('m', X(2), y0, 'm', v.m); cell('s', X(3), y0, '分数', v.s); cell('L', X(4), y0, '损失', v.L);
+    cell('w1', O(0), y1, 'w₁', p.w1, 1); cell('w2', O(1), y1, 'w₂', p.w2, 1); cell('b', O(2), y1, 'b', p.b, 1);
+    g.append(s('text', { x: W, y: y1 + 5, 'text-anchor': 'end', text: `“碎”的概率 ${pct(v.q)}` }));
+    const T = [`${f(x)} × ${f(A.h / x)} = ${f(A.h)}，${f(A.h)} × ${f(P0.w2)} = ${f(A.m)}`, `分数的梯度：${f(A.q)} − 1 = ${f(G.s)}`, `加号：${f(G.s)} 原样传给 m 和 b`, `乘号：w₂ 得 ${f(G.m)} × ${f(A.h)} = ${f(G.w2)}`, `乘号：w₁ 得 ${f(G.h)} × ${f(x)} = ${f(G.w1)}`, `损失 ${f(A.L)} 降到 ${f(B.L)}`][step];
+    g.append(s('text', { x: 0, y: H - 8, class: 'b', style: step && !now ? 'fill:var(--s2)' : null, text: T })); box.append(g);
+  });
+  st.append(cv); return (i) => { step = i; cv.redraw(); };
+};
+
+}
+{ /* webfunnel */
+/* 100 squares = 100 crawled pages. How many leave at each step: Olmo 3 report (2512.13961), Table 36 and the deduplication section of 3.4.1. The example pages are made up. */
+WALKS.webfunnel = (st) => {
+  const share = [0, 0.9, 40.42, 22.1, 12.53, 2.79 + 2.44 + 3.65]; const left = []; share.reduce((a, b, i) => (left[i] = a - b), 100); left.push(12.8 / 252.6 * 100, 9.8 / 252.6 * 100);
+  const N = left.map(Math.round);
+  const good = '手冲咖啡的水温一般在九十度左右。水太烫，咖啡会发苦；水太凉，味道会偏酸……';
+  const EX = [['其中一页', 'coffee-notes.example', good], ['网址不行', 'free-casino-88.example', '注册即送，点击领取……'], ['太短', 'coffee-notes.example/old', '页面不存在。返回首页'], ['符号太多', 'price-list.example', '|| ## 12:30 >> $45.00 ★★★ // 0098-221 || -- $39.90 ★★ >> 0098-305'], ['自己重复自己', 'dress-sale.example', '夏季连衣裙 批发 夏季连衣裙 夏季连衣裙 新款 夏季连衣裙 批发 夏季连衣裙……'], ['剩不下几句话', 'shop.example/item/73', '加入购物车 · 阅读全文 · 登录后查看 · 分享到……'], ['一字不差的副本', 'repost-a.example', good], ['几乎相同的副本', 'repost-b.example', good.slice(0, -2) + '。【本文转自网络】']];
+  let step = 0;
+  const cv = canvas((box, W) => {
+    const slim = W < 480; const p = slim ? 15.5 : 27; const c = p - (slim ? 3 : 4); const G = p * 10; const H = G + 4; const now = N[step]; const was = step ? N[step - 1] : 100;
+    const g = s('svg', { viewBox: `0 0 ${G} ${H}`, width: G, height: H, style: `flex:none;width:${G}px`, role: 'img', 'aria-label': `100 页里还剩 ${now} 页` });
+    for (let i = 0; i < 100; i += 1) g.append(s('rect', { x: (i % 10) * p + 1, y: Math.floor(i / 10) * p + 1, width: c, height: c, rx: slim ? 3 : 5, style: i < now ? 'fill:var(--s1)' : i < was ? 'fill:var(--s2)' : 'fill:var(--tint)' }));
+    const [t, u, x] = EX[step]; const col = step ? 'var(--s2)' : 'var(--s1)';
+    const card = h('div', { style: `border:1.5px solid ${col};border-radius:12px;padding:10px 12px;font-size:${slim ? 13 : 15}px;line-height:1.55` }, h('b', { style: `color:${col}`, text: t }), h('div', { style: 'color:var(--ink2);font-size:13px;word-break:break-all', text: u }), h('div', { style: 'margin-top:4px', text: x }));
+    const head = h('div', { style: 'margin-bottom:10px;line-height:1.35' }, h('b', { style: `font-size:${slim ? 18 : 24}px;color:var(--s1)`, text: `还剩 ${now} 页` }), h('div', { style: 'font-size:14px;color:var(--ink2)', text: step ? `这一步扔掉 ${was - now} 页` : '每格是抓来的一页' }));
+    box.append(h('div', { style: `display:flex;gap:${slim ? 14 : 28}px;align-items:flex-start;min-height:${slim ? 226 : H}px` }, g, h('div', { style: 'flex:1;min-width:0' }, head, card)));
+  });
+  st.append(cv); return (i) => { step = i; cv.redraw(); };
+};
+
+}
+{ /* scaleline */
+/* Best loss for a given amount of compute, from the refitted Chinchilla formula (2404.10102); every number is computed here */
+WALKS.scaleline = (st) => {
+  const [E, A, a, B, b] = [1.8172, 482.01, 0.3478, 2085.43, 0.3658]; const n0 = Math.pow(a * A / (b * B), 1 / (a + b));
+  const gap = (e) => { const c = 10 ** e / 6; const n = n0 * Math.pow(c, b / (a + b)); return A / n ** a + B / (c / n) ** b; }; let step = 0;
+  const SUP = (n) => '10' + String(n).replace(/\d/g, (d) => '⁰¹²³⁴⁵⁶⁷⁸⁹'[d]);
+  const cv = canvas((box, W) => {
+    const H = W < 480 ? 290 : 312; const l = 46; const r = 16; const t = 40; const bt = 44; const log = step === 2 || step === 3; const X = (e) => l + 14 + (e - 18) / 7 * (W - l - r - 28);
+    const Y = log ? (e) => t + (Math.log10(2) - Math.log10(gap(e))) / Math.log10(2 / 0.08) * (H - t - bt) : (e) => t + (3.6 - E - gap(e)) / 1.9 * (H - t - bt); const yv = log ? (v) => t + (Math.log10(2) - Math.log10(v)) / Math.log10(25) * (H - t - bt) : (v) => t + (3.6 - v) / 1.9 * (H - t - bt);
+    const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': 'loss 随训练算力下降' });
+    g.append(s('text', { x: 0, y: 16, class: 'b', text: log ? '离地板还有多远（每格乘 2）' : 'loss' }));
+    (log ? [2, 1, 0.5, 0.25, 0.125] : [2, 2.5, 3, 3.5]).forEach((v) => g.append(s('line', { x1: l, x2: W - r, y1: yv(v), y2: yv(v), style: 'stroke:var(--hair)' }), s('text', { x: l - 8, y: yv(v) + 5, 'text-anchor': 'end', text: log ? (v >= 1 ? String(v) : v === 0.125 ? '.125' : String(v).slice(1)) : v.toFixed(1) })));
+    for (let e = 18; e <= 25; e += 1) if (W > 480 || e % 2 === 0) g.append(s('text', { x: X(e), y: H - 24, 'text-anchor': 'middle', text: SUP(e) }));
+    g.append(s('text', { x: (l + W - r) / 2, y: H - 3, 'text-anchor': 'middle', text: '训练用的总运算次数' }));
+    if (!log) g.append(s('line', { x1: l, x2: W - r, y1: yv(E), y2: yv(E), style: 'stroke:var(--ink2)', 'stroke-dasharray': '4 4' }), s('text', { x: W - r, y: yv(E) + 17, 'text-anchor': 'end', text: `地板 ${E.toFixed(2)}` }));
+    const path = (p, q, st2) => { let d = ''; for (let e = p; e <= q + 0.001; e += 0.1) d += (d ? 'L' : 'M') + X(e).toFixed(1) + ' ' + Y(e).toFixed(1); g.append(s('path', { d, fill: 'none', style: st2, 'stroke-width': 2.4 })); };
+    if (step >= 2) path(18, 20, 'stroke:var(--s1)'); if (step >= 3) path(20, 24, 'stroke:var(--s2);stroke-dasharray:6 5');
+    [18, 19, 20].forEach((e) => { if (step === 1) g.append(s('line', { x1: X(e), x2: X(e), y1: Y(e), y2: yv(E), style: 'stroke:var(--s2)', 'stroke-width': 5 })); g.append(s('circle', { cx: X(e), cy: Y(e), r: 7, style: 'fill:var(--s1)' })); const v = step === 0 || step === 4 ? (E + gap(e)).toFixed(2) : gap(e).toFixed(2); g.append(s('text', { x: X(e) + 12, y: Y(e) - 7, class: 'b', text: v })); });
+    if (step >= 3) g.append(s('circle', { cx: X(24), cy: Y(24), r: 7, style: 'fill:var(--bg);stroke:var(--s2)', 'stroke-width': 3 }), s('text', { x: X(24), y: Y(24) - 15, 'text-anchor': 'middle', class: 'b', style: 'fill:var(--s2)', text: (step === 4 ? E + gap(24) : gap(24)).toFixed(2) }));
+    box.append(g);
+  });
+  st.append(cv); return (i) => { step = i; cv.redraw(); };
+};
+
+}
+{ /* allreduce */
+/* Four cards, one parameter: own gradient, the average that every card receives, the update. Gradients are made up. */
+WALKS.allreduce = (st) => {
+  const G = [2, 6, 4, 0]; const mean = G.reduce((a, b) => a + b, 0) / 4; const P = 10; const lr = 0.1; let step = 0;
+  const cv = canvas((box, W) => {
+    const H = 250; const slim = W < 480; const lab = slim ? 44 : 74; const cw = (W - lab) / 4; const X = (i) => lab + cw * (i + 0.5); const bw = Math.min(cw - (slim ? 10 : 40), 120); const tint = (c, p) => `fill:color-mix(in oklab, ${c} ${p}%, var(--bg))`;
+    const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': ['四张卡的参数相同，数据不同', '每张卡算出自己的梯度', '传完以后，每张卡都有平均梯度', '每张卡做同样的更新'][step] });
+    [slim ? '参数' : '更新前的参数', slim ? '自己的' : '自己的梯度', slim ? '平均' : '平均梯度', slim ? '更新后' : '更新后的参数'].forEach((t, c) => g.append(s('text', { x: X(c), y: 16, 'text-anchor': 'middle', class: c === step ? 'b' : null, style: `opacity:${c <= step ? 1 : 0.35}`, text: t })));
+    if (step === 2) { const a = X(1) + bw / 2; const b = X(2) - bw / 2; G.forEach((_, i) => G.forEach((__, j) => g.append(s('line', { x1: a, x2: b, y1: 52 + i * 52, y2: 52 + j * 52, style: 'stroke:var(--s2);opacity:.45', 'stroke-width': 1.5 })))); }
+    G.forEach((v, i) => { const y = 52 + i * 52; g.append(s('text', { x: 0, y: y + 5, text: slim ? `卡 ${i + 1}` : `第 ${i + 1} 张卡` }));
+      [[P.toFixed(1), 'var(--s1)', 24], [String(v), 'var(--s2)', 26], [String(mean), 'var(--s2)', 44], [(P - lr * mean).toFixed(1), 'var(--s1)', 36]].forEach(([t, c, p], k) => { const on = k <= step; g.append(s('rect', { x: X(k) - bw / 2, y: y - 17, width: bw, height: 34, rx: 8, style: on ? tint(c, k === step ? p : p * 0.6) : 'fill:none;stroke:var(--line);stroke-dasharray:3 4' })); if (on) g.append(s('text', { x: X(k), y: y + 5, 'text-anchor': 'middle', class: 'b', text: t })); }); });
+    box.append(g);
+  });
+  st.append(cv); return (i) => { step = i; cv.redraw(); };
+};
+
+}
+{ /* threesignals */
+/* Where the signal comes from in the three kinds of post-training. A schematic; the scores of the last step are worked out from the answers written here. */
+WALKS.threesignals = (st) => {
+  let step = 0; const UP = 'var(--s1)'; const DN = 'var(--s2)';
+  const V = [
+    { who: '示范回答，由人写好', rows: [{ t: ['48', '−', '36', '=', '12', '，', '12', '+', '20', '=', '32'], each: 1 }], sum: '每个 token 都是要学的答案' },
+    { who: '两份回答，由模型写，人来选', rows: [{ t: ['一共', '剩', '32', '个', '苹果', '。'], tag: '选中', up: 1 }, { t: ['苹果', '对', '身体', '很', '好', '。'], tag: '不选', up: 0 }], sum: '两份比一比，得到一个选择' },
+    { who: '四份解答，由模型自己写，程序判分', rows: [{ a: 32 }, { a: 65 }, { a: 32 }, { a: 48 }].map((r) => ({ t: ['…', '=', String(r.a)], tag: r.a === 32 ? '1 分' : '0 分', up: r.a === 32 ? 1 : 0, long: 1 })), sum: '每份只得一个分数' },
+  ];
+  const cv = canvas((box, W) => {
+    const v = V[step]; const n = v.rows.length; const slim = W < 480; const H = 250; const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': v.who }); const tx = (x, y, t, c, o) => g.append(s('text', { x, y, class: c, ...(o || {}), text: t }));
+    tx(0, 15, v.who, 'b'); const y0 = 56; const gap = n === 4 ? 42 : n === 2 ? 62 : 70; const right = v.rows[0].each ? 0 : 104; const cells = v.rows[0].each ? 11 : 6; const cw = (W - right) / cells;
+    v.rows.forEach((r, i) => {
+      const y = y0 + i * gap; const col = r.each || r.up ? UP : DN; const T = r.long ? ['', '', '', ...r.t] : r.t;
+      T.forEach((t, j) => {
+        g.append(s('rect', { x: j * cw + 2, y: y - 15, width: cw - 4, height: 31, rx: 7, style: `fill:color-mix(in oklab, ${col} 20%, var(--bg))` })); tx(j * cw + cw / 2, y + 5, t, 'b', { 'text-anchor': 'middle', style: slim && r.each ? 'font-size:13px' : null });
+        if (r.each) tx(j * cw + cw / 2, y + 42, '↑', 'b', { 'text-anchor': 'middle', style: `fill:${UP};font-size:18px` });
+      });
+      if (!r.each) { tx(W - right + 12, y + 5, r.tag, 'b'); tx(W - 26, y + 7, r.up ? '↑' : '↓', 'b', { style: `fill:${col};font-size:20px` }); }
+    });
+    g.append(s('line', { x1: 0, x2: W, y1: H - 34, y2: H - 34, style: 'stroke:var(--hair)' })); tx(0, H - 10, `信号：${v.sum}`); box.append(g);
+  });
+  st.append(cv); return (i) => { step = Math.min(i, 2); cv.redraw(); };
+};
+
+}
+{ /* klbuild */
+/* ch62: entropy + the extra part = cross-entropy, three openings of a mail; every number is computed here */
+WALKS.klbuild = (st) => {
+  const NAME = ['您好', '尊敬的', '嗨']; const P = [0.5, 0.3, 0.2]; const A = [0.4, 0.4, 0.2]; const B = [0.8, 0.1, 0.1]; const ln = Math.log;
+  const Q = [P, A, A, B, P]; const who = ['真实比例', '模型甲', '模型甲', '模型乙', '学到完全一样的模型']; const ce = (q) => P.reduce((t, p, i) => t - p * ln(q[i]), 0); const H0 = ce(P); let k = 0;
+  const cv = canvas((box, W) => {
+    const slim = W < 480; const q = Q[k]; const H = 300; const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': `${who[k]}：平均意外 ${ce(q).toFixed(3)}` });
+    const x1 = 58; const gap = slim ? 8 : 20; const cw = (W - x1 - gap * 2) / 3; const at = (c) => x1 + c * (cw + gap); const max = 2.4;
+    g.append(s('text', { x: at(0), y: 14, text: slim ? '真实比例' : '真实比例（算平均用）' }), s('text', { x: at(1), y: 14, text: k ? (slim ? '模型的概率' : `${who[k]}的概率`) : (slim ? '按谁算意外' : '按真实比例算意外') }), s('text', { x: at(2), y: 14, text: '意外 −log' }));
+    NAME.forEach((n, i) => {
+      const y = 28 + i * 44; g.append(s('text', { x: 0, y: y + 20, class: 'b', text: n })); const u = -ln(q[i]);
+      [[P[i], 1, 'var(--s2)', P[i].toFixed(1)], [q[i], 1, k ? 'var(--s1)' : 'var(--s2)', q[i].toFixed(1)], [u, max, 'var(--ink2)', u.toFixed(2)]].forEach(([v, m, c, t], j) => {
+        const room = cw - 36; const w = Math.max(2, v / m * room);
+        g.append(s('rect', { x: at(j), y: y + 3, width: room, height: 24, rx: 5, style: 'fill:var(--tint)' }), s('rect', { x: at(j), y: y + 3, width: w, height: 24, rx: 5, style: `fill:${c}`, opacity: j === 2 ? 0.45 : 0.85 }), s('text', { x: at(j) + room + 5, y: y + 20, class: 'b', text: t }));
+      });
+    });
+    const y = 200; const full = W; const S = (v) => v / 1.4 * full; const extra = ce(q) - H0; g.append(s('line', { x1: 0, x2: W, y1: 168, y2: 168, style: 'stroke:var(--hair)' }));
+    g.append(s('text', { x: 0, y: y - 9, text: `平均意外 = ${NAME.map((_, i) => `${P[i]}×${(-ln(q[i])).toFixed(2)}`).join(' + ')}` }));
+    g.append(s('rect', { x: 0, y, width: S(H0), height: 32, rx: 4, style: 'fill:color-mix(in oklab, var(--ink2) 28%, var(--bg))' }), s('text', { x: 10, y: y + 21, class: 'b', text: `熵 ${H0.toFixed(3)}` }));
+    if (k > 1 && extra > 1e-9) g.append(s('rect', { x: S(H0) + 1, y, width: S(extra), height: 32, rx: 3, style: 'fill:var(--s1)' }));
+    if (k === 1) g.append(s('rect', { x: 0, y: y + 42, width: S(ce(q)), height: 22, rx: 4, style: 'fill:color-mix(in oklab, var(--s1) 30%, var(--bg))' }), s('text', { x: 10, y: y + 58, class: 'b', text: `交叉熵 ${ce(q).toFixed(3)}` }));
+    if (k > 1) g.append(s('text', { x: 0, y: y + 58, class: 'b', text: `交叉熵 ${ce(q).toFixed(3)} = 熵 ${H0.toFixed(3)} + 多出来的 ${Math.abs(extra).toFixed(3)}` }), s('text', { x: 0, y: y + 82, text: extra > 1e-9 ? '蓝色的一段就是多出来的部分' : '没有蓝色的一段' }));
+    box.append(g);
+  });
+  st.append(cv); return (i) => { k = i; cv.redraw(); };
+};
+
+}
+{ /* klway */
+/* ch62: one target, two kinds of mistake, KL in both orders; every number is computed here */
+WALKS.klway = (st) => {
+  const NAME = ['正式', '随意', '乱写']; const T = [0.5, 0.49, 0.01]; const M = { miss: [0.98, 0.01, 0.01], junk: [0.25, 0.25, 0.5] };
+  const terms = (a, b) => a.map((x, i) => x * Math.log(x / b[i])); const sum = (v) => v.reduce((x, y) => x + y, 0); const f = (v) => v.toFixed(2).replace('-', '−').replace('−0.00', '0.00'); let k = 0;
+  const cv = canvas((box, W) => {
+    const slim = W < 480; const H = 306; const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': '目标分布和两个有不同毛病的模型' });
+    const m = k === 0 ? null : (k === 2 || k === 4 ? M.junk : M.miss); const cw = W / 3; const base = 158; const top = 34; const bw = slim ? 32 : 50; const Y = (v) => (base - top - 6) * v;
+    g.append(s('rect', { x: 0, y: 4, width: 13, height: 13, rx: 3, style: 'fill:var(--s2)' }), s('text', { x: 19, y: 15, text: '目标' }));
+    if (m) g.append(s('rect', { x: 66, y: 4, width: 13, height: 13, rx: 3, style: 'fill:var(--s1)' }), s('text', { x: 85, y: 15, class: 'b', text: m === M.miss ? '漏写的模型' : '乱写的模型' }));
+    NAME.forEach((n, i) => {
+      const c = cw * (i + 0.5); [[T[i], 'var(--s2)', -bw - 2], [m && m[i], 'var(--s1)', 2]].forEach(([v, col, dx]) => { if (v === null) return; const h0 = Math.max(2, Y(v)); g.append(s('rect', { x: c + dx, y: base - h0, width: bw, height: h0, rx: 4, style: `fill:${col}` }), s('text', { x: c + dx + bw / 2, y: base - h0 - 5, 'text-anchor': 'middle', text: v.toFixed(2) })); });
+      g.append(s('text', { x: c, y: base + 19, 'text-anchor': 'middle', class: 'b', text: n }));
+    });
+    g.append(s('line', { x1: 0, x2: W, y1: base, y2: base, style: 'stroke:var(--line)' }));
+    if (m) {
+      const rows = [['KL(目标‖模型)', terms(T, m)], ['KL(模型‖目标)', terms(m, T)]]; const big = m === M.miss ? 0 : 1;
+      rows.forEach(([n, v], r) => {
+        const y = 204 + r * 50; const hot = r === big; const tot = sum(v);
+        g.append(s('text', { x: 0, y: y + 5, class: hot ? 'b' : null, text: n })); const x0 = 116; const room = W - x0 - 46;
+        g.append(s('rect', { x: x0, y: y - 9, width: room, height: 20, rx: 5, style: 'fill:var(--tint)' }), s('rect', { x: x0, y: y - 9, width: tot / 1.8 * room, height: 20, rx: 5, style: `fill:${hot ? 'var(--ink)' : 'var(--ink2)'}`, opacity: hot ? 0.75 : 0.35 }), s('text', { x: x0 + room + 8, y: y + 5, class: 'b', text: f(tot) }));
+        g.append(s('text', { x: x0, y: y + 27, text: NAME.map((t, i) => `${slim ? '' : t + ' '}${f(v[i])}`).join(slim ? '，' : '　') }));
+      });
+    } else g.append(s('text', { x: 0, y: 214, text: '两种好写法各占一半，乱写几乎不出现。' }));
+    box.append(g);
+  });
+  st.append(cv); return (i) => { k = i; cv.redraw(); };
+};
+
+}
+{ /* dpoterms */
+/* The DPO loss read one part at a time: formula on top, the same quantities as dots on two rulers below. Four made-up log probabilities, the rest is worked out here. */
+WALKS.dpoterms = (st) => {
+  const old = [-24, -30]; const now = [-21, -32]; const beta = 0.2; const g0 = now.map((v, i) => v - old[i]); const m = g0[0] - g0[1]; const z = beta * m; const p = 1 / (1 + Math.exp(-z)); const f = (v, n = 0) => (v < 0 ? '−' : '') + Math.abs(v).toFixed(n); const sg = (v) => (v > 0 ? '+' : '') + f(v); const C = ['var(--s1)', 'var(--s2)']; let step = 0;
+  const cv = canvas((box, W) => {
+    const slim = W < 480; const H = 322; const g = s('svg', { style: 'display:block', viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': 'DPO 的损失逐项对应到两把尺子上的位置' }); const mid = W / 2;
+    // formula: [text, first step at which it is lit, last step, colour]
+    const F = [['损失 =', 5, 5], ['−log', 5, 5], ['σ(', 4, 5], ['β', 4, 4], ['[', 3, 3], ['甲新', 1, 2, 0], ['−', 2, 2], ['甲旧', 0, 2, 0], ['−', 3, 3], ['(', 2, 2], ['丙新', 1, 2, 1], ['−', 2, 2], ['丙旧', 0, 2, 1], [')', 2, 2], ['] )', 3, 5]];
+    const on = (q) => step >= q[1] && step <= q[2] && !(step === 1 && (q[0] === '甲旧' || q[0] === '丙旧')); const wd = (t) => [...t].reduce((a, c) => a + (/[一-龥]/.test(c) ? 15 : c === ' ' ? 4 : 8.5), 0) + (slim ? 5 : 10); const rows = slim ? [F.slice(0, 4), F.slice(4)] : [F];
+    rows.forEach((row, k) => { let x = (W - row.reduce((a, q) => a + wd(q[0]), 0)) / 2; const y = slim ? 16 + k * 32 : 26; row.forEach((q) => { const w = wd(q[0]); const lit = on(q); if (lit) g.append(s('rect', { x: x + 1, y: y - 14, width: w - 2, height: 28, rx: 6, style: `fill:color-mix(in oklab, ${q[3] === undefined ? 'var(--ink2)' : C[q[3]]} 24%, var(--bg))` })); g.append(s('text', { x: x + w / 2, y: y + 5, 'text-anchor': 'middle', class: lit ? 'b' : null, style: `font-size:15px;opacity:${lit ? 1 : 0.5}`, text: q[0] })); x += w; }); });
+    const lab = slim ? 30 : 60; const X = (v) => lab + 12 + (v + 36) / 20 * (W - lab - 28);
+    [0, 1].forEach((i) => {
+      const y = 104 + i * 62; g.append(s('text', { x: 0, y: y + 5, class: 'b', text: slim ? '甲丙'[i] : ['甲 短', '丙 长'][i] }), s('line', { x1: X(-36), x2: X(-16), y1: y, y2: y, style: 'stroke:var(--line)', 'stroke-width': 2 }));
+      if (step >= 2) g.append(s('line', { x1: X(old[i]), x2: X(now[i]), y1: y, y2: y, style: `stroke:${C[i]}`, 'stroke-width': 7, opacity: 0.5 }));
+      g.append(s('path', { d: `M${X(old[i])} ${y - 14}v28`, style: 'stroke:var(--ink)', 'stroke-width': 2, 'stroke-dasharray': '4 3' })); const right = now[i] > old[i];
+      g.append(s('text', { x: X(old[i]) + (step ? (right ? -8 : 8) : 0), y: y - 19, 'text-anchor': step ? (right ? 'end' : 'start') : 'middle', text: `旧 ${f(old[i])}` }));
+      if (step >= 1) g.append(s('circle', { cx: X(now[i]), cy: y, r: 8, style: `fill:${C[i]}` }), s('text', { x: X(now[i]) + (right ? -4 : 4), y: y - 19, 'text-anchor': right ? 'start' : 'end', class: 'b', text: `新 ${f(now[i])}` }));
+      if (step >= 2) g.append(s('text', { x: (X(old[i]) + X(now[i])) / 2, y: y + 25, 'text-anchor': 'middle', class: 'b', text: sg(g0[i]) }));
+    });
+    if (step < 3) g.append(s('text', { x: W - 4, y: 222, 'text-anchor': 'end', text: 'log 概率，越靠右越可能写出来' }));
+    const card = (x, w, a, b, lit) => { const q = s('g', { style: `opacity:${lit ? 1 : 0.55}` }); q.append(s('rect', { x, y: 226, width: w, height: 66, rx: 9, style: 'fill:var(--tint)' }), s('text', { x: x + w / 2, y: 249, 'text-anchor': 'middle', text: a }), s('text', { x: x + w / 2, y: 277, 'text-anchor': 'middle', class: 'b', text: b })); g.append(q); };
+    const cw = (W - 16) / 3; if (step >= 3) card(0, cw, '分差', `${f(g0[0])} − (${f(g0[1])}) = ${f(m)}`, step === 3); if (step >= 4) card(cw + 8, cw, slim ? 'σ(β×分差)' : `σ(${beta} × ${f(m)})`, pct(p), step === 4); if (step >= 5) card(2 * cw + 16, cw, '损失', f(-Math.log(p), 2), true);
+    box.append(g);
+  });
+  cv.style.margin = '0'; st.append(cv); return (i) => { step = i; cv.redraw(); };
+};
+
+}
+{ /* pgstep */
+/* One policy-gradient step on three possible answers. Probabilities, scores and the step size are made up; everything else is worked out here. */
+WALKS.pgstep = (st) => {
+  const NAME = ['34', '22', '不知道']; const p = [0.5, 0.3, 0.2]; const LR = 1; let step = 0;
+  const run = (a, r) => { const dir = p.map((x, k) => (k === a ? 1 : 0) - x); const ch = dir.map((x) => x * r * LR); const e = p.map((x, k) => x * Math.exp(ch[k])); const z = e.reduce((q, x) => q + x, 0); return { a, r, dir, ch, now: e.map((x) => x / z) }; };
+  const good = run(1, 1); const bad = run(0, 0);
+  const sg = (x) => (Math.abs(x) < 1e-9 ? '0' : (x > 0 ? '+' : '−') + Math.abs(x).toFixed(1));
+  const cv = canvas((box, W) => {
+    const o = step === 5 ? bad : good; const H = 306; const lab = W < 480 ? 70 : 118; const gap = 10; const cw = (W - lab - 2 * gap) / 3; const X = (i) => lab + i * (cw + gap);
+    const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': '三种回答：概率、抽到哪份、方向、乘上得分、新的概率' });
+    const row = (y, name, from, on, draw) => { const q = s('g', { style: `opacity:${step < from ? 0.08 : on.includes(step) ? 1 : 0.45}`, 'data-dim': true }); q.append(s('text', { x: 0, y: y + 5, class: on.includes(step) ? 'b' : null, text: name })); draw(q); g.append(q); };
+    const cell = (q, i, y, text, v) => q.append(s('rect', { x: X(i), y: y - 15, width: cw, height: 30, rx: 8, style: `fill:${Math.abs(v) > 1e-9 ? `color-mix(in oklab, ${v > 0 ? 'var(--s1)' : 'var(--s2)'} 24%, var(--bg))` : 'var(--tint)'}` }), s('text', { x: X(i) + cw / 2, y: y + 5, 'text-anchor': 'middle', class: 'b', text }));
+    const bars = (q, y, v, old) => v.forEach((x, i) => { const full = cw - 42; q.append(s('rect', { x: X(i), y: y - 9, width: full * x, height: 18, rx: 4, style: `fill:${i === 1 ? 'var(--s1)' : 'var(--mute)'}` })); if (old) q.append(s('line', { x1: X(i) + full * old[i], x2: X(i) + full * old[i], y1: y - 14, y2: y + 14, style: 'stroke:var(--ink)', 'stroke-width': 1.6 })); q.append(s('text', { x: X(i) + full * Math.max(x, old ? old[i] : 0) + 7, y: y + 5, class: 'b', text: pct(x) })); });
+    row(18, '回答', 0, [0, 1, 2, 3, 4, 5], (q) => NAME.forEach((t, i) => q.append(s('text', { x: X(i) + 2, y: 23, class: 'b', text: t }))));
+    row(56, W < 480 ? '概率' : '现在的概率', 0, [0], (q) => bars(q, 56, p));
+    row(104, '抽到', 1, [1, 5], (q) => q.append(s('rect', { x: X(o.a), y: 89, width: cw, height: 30, rx: 8, fill: 'none', style: 'stroke:var(--ink2)', 'stroke-width': 2 }), s('text', { x: X(o.a) + cw / 2, y: 109, 'text-anchor': 'middle', class: 'b', text: `得 ${o.r} 分` })));
+    row(152, '方向', 2, [2], (q) => o.dir.forEach((x, i) => cell(q, i, 152, sg(x), x)));
+    row(200, W < 480 ? '×得分' : '方向 × 得分', 3, [3, 5], (q) => o.ch.forEach((x, i) => cell(q, i, 200, sg(x), x)));
+    row(256, W < 480 ? '新概率' : '更新后的概率', 4, [4, 5], (q) => bars(q, 256, o.now, p));
+    if (step >= 4) g.append(s('text', { x: lab, y: 294, style: 'fill:var(--ink2)', text: '竖线是更新前的位置' }));
+    box.append(g);
+  });
+  st.append(cv); return (i) => { step = i; cv.redraw(); };
+};
+
+}
+{ /* opd */
+/* A student's four tokens, read by a teacher. KL at each position and one gradient step on it are worked out here. */
+WALKS.opd = (st) => {
+  const words = ['乘得10', '和是', '21', '。'];
+  const S = [[0.6, 0.3, 0.1], [0.7, 0.2, 0.1], [0.5, 0.3, 0.2], [0.9, 0.05, 0.05]];      // student, three candidates per position; the first one is what it wrote
+  const T = [[0.6, 0.3, 0.1], [0.8, 0.1, 0.1], [0.05, 0.9, 0.05], [0.3, 0.6, 0.1]];      // teacher, same candidates
+  const cand = ['21', '22', '23']; const at = 2; const lr = 1;
+  const kl = S.map((p, i) => p.reduce((a, x, k) => a + x * Math.log(x / T[i][k]), 0));
+  const up = S[at].map((x, k) => x * Math.exp(-lr * x * (Math.log(x / T[at][k]) - kl[at]))); const sum = up.reduce((a, b) => a + b); const after = up.map((x) => x / sum);
+  let step = 0;
+  const cv = canvas((box, W) => {
+    const H = 316; const lab = W < 480 ? 60 : 92; const cw = (W - lab) / 4; const X = (i) => lab + cw * (i + 0.5); const bw = Math.min(cw - 10, 96);
+    const g = s('svg', { style: 'display:block', viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': '老师逐个位置给学生写的词打概率，差得最多的位置被改动' });
+    const row = (y, name, from, draw) => { const on = step === from; const q = s('g', { style: `opacity:${step < from ? 0.1 : on ? 1 : 0.5}`, 'data-dim': true }); q.append(s('text', { x: 0, y: y + 5, class: on ? 'b' : null, text: name })); draw(q); g.append(q); };
+    const cell = (q, i, y, text, col) => q.append(s('rect', { x: X(i) - bw / 2, y: y - 15, width: bw, height: 30, rx: 8, style: `fill:${col ? `color-mix(in oklab, ${col} 24%, var(--bg))` : 'var(--tint)'}` }), s('text', { x: X(i), y: y + 5, 'text-anchor': 'middle', class: 'b', text }));
+    row(17, '学生写的', 0, (q) => words.forEach((t, i) => cell(q, i, 17, t)));
+    row(62, '学生', 1, (q) => S.forEach((p, i) => cell(q, i, 62, pct(p[0]), 'var(--s1)')));
+    row(104, '老师', 2, (q) => T.forEach((p, i) => cell(q, i, 104, pct(p[0]), 'var(--s2)')));
+    row(166, '差多少', 3, (q) => kl.forEach((x, i) => { const v = Math.max(0, x); const y = 190 - v * 38; q.append(s('rect', { x: X(i) - bw / 2, y: y - 2, width: bw, height: v * 38 + 2, rx: 2, style: 'fill:var(--ink2)' }), s('text', { x: X(i), y: y - 8, 'text-anchor': 'middle', class: 'b', text: v.toFixed(2) })); }));
+    row(254, W < 480 ? '第三格' : '改第三格', 4, (q) => {
+      q.append(s('path', { d: `M${X(at)} 196V206`, style: 'stroke:var(--s1)', 'stroke-width': 2 }));
+      const wd = W - lab - 150; cand.forEach((c, k) => { const y = 222 + k * 32; const x0 = lab + 34;
+        q.append(s('text', { x: lab + 4, y: y + 5, class: 'b', text: c }), s('rect', { x: x0, y: y - 10, width: after[k] * wd / 0.6, height: 20, rx: 4, style: 'fill:var(--s1)' }), s('line', { x1: x0 + S[at][k] * wd / 0.6, x2: x0 + S[at][k] * wd / 0.6, y1: y - 14, y2: y + 14, style: 'stroke:var(--ink)', 'stroke-width': 2, 'stroke-dasharray': '4 3' }),
+          s('text', { x: W, y: y + 5, 'text-anchor': 'end', class: 'b', text: `${pct(S[at][k])} 变 ${pct(after[k])}` })); });
+    });
+    box.append(g);
+  });
+  cv.style.margin = '0'; st.append(cv);
+  return (i) => { step = i; cv.redraw(); };
+};
+
+}
+{ /* thinkpass */
+/* 47×36 answered at once, or through three written lines. Every column is one trip through the same four layers. */
+WALKS.thinkpass = (st) => {
+  const a = 47; const b = 30; const c = 6; const COLS = [[`${a}×${b + c}=`, '1682', '错'], [`${a}×${b + c}=`, `${a}×${b}=${a * b}`], ['读到上一条', `${a}×${c}=${a * c}`], ['读到前两条', `相加得 ${a * (b + c)}`, '对']]; let step = 0;
+  const cv = canvas((box, W) => {
+    const H = 300; const small = W < 480; const gap = small ? 6 : 26; const cw = (W - 3 * gap) / 4; const fs = small ? 13 : 15; const X = (i) => i * (cw + gap); const top = 66; const lh = 30; const bot = top + 4 * (lh + 8); const L = 4;
+    const g = s('svg', { style: 'display:block', viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': '直接答走一遍四层，写草稿走三遍四层' });
+    g.append(s('text', { x: X(0), y: 13, class: step === 0 ? 'b' : null, text: '直接答' }), s('text', { x: X(1), y: 13, class: step > 0 ? 'b' : null, text: '先写草稿' }));
+    COLS.forEach(([inp, out, mark], i) => {
+      const on = step === i || step === 4; const o = step < i ? 0.1 : on ? 1 : 0.4; const col = i ? 'var(--s1)' : 'var(--s2)'; const q = s('g', { style: `opacity:${o}`, 'data-dim': true }); const x = X(i); const mid = x + cw / 2;
+      q.append(s('path', { d: `M${mid} ${bot + 2}V${56}`, style: `stroke:${col};opacity:.35`, 'stroke-width': 5, fill: 'none' }));
+      q.append(s('rect', { x, y: 24, width: cw, height: 30, rx: 8, style: `fill:color-mix(in oklab, ${col} 24%, var(--bg))` }), s('text', { x: mid, y: 44, 'text-anchor': 'middle', class: 'b', style: `font-size:${small ? 13 : 15}px`, text: out }));
+      for (let l = 0; l < L; l += 1) { const y = top + (L - 1 - l) * (lh + 8); q.append(s('rect', { x: x + cw * 0.12, y, width: cw * 0.76, height: lh, rx: 7, style: 'fill:var(--tint)' }), s('text', { x: mid, y: y + 20, 'text-anchor': 'middle', style: `font-size:${fs}px`, text: `第 ${l + 1} 层` })); }
+      q.append(s('rect', { x, y: bot + 4, width: cw, height: 30, rx: 8, style: 'fill:none;stroke:var(--line)', 'stroke-width': 1.5 }), s('text', { x: mid, y: bot + 24, 'text-anchor': 'middle', style: `font-size:${fs}px`, text: inp }));
+      if (mark) q.append(s('text', { x: mid, y: bot + 58, 'text-anchor': 'middle', class: 'b', style: `fill:${col}`, text: `交卷：${mark}` })); else q.append(s('text', { x: mid, y: bot + 58, 'text-anchor': 'middle', text: `第 ${i} 遍` }));
+      if (i > 1) { const m = x - gap / 2; q.append(s('path', { d: `M${m} 39V${bot + 19}`, style: 'stroke:var(--s1)', 'stroke-width': 2, fill: 'none', 'stroke-dasharray': '4 3' }), s('path', { d: `M${x - gap} 39H${m}M${m} ${bot + 19}H${x}`, style: 'stroke:var(--s1)', 'stroke-width': 2 })); }
+      g.append(q);
+    });
+    box.append(g);
+  });
+  cv.style.margin = '0'; st.append(cv); return (i) => { step = i; cv.redraw(); };
+};
+
+}
+{ /* hacktrace */
+/* ch67: a made-up coding episode; the four versions of the function are really run here, on 3 open and 5 hidden tests */
+WALKS.hacktrace = (st) => {
+  const day = (m, d) => Date.UTC(2026, m - 1, d) / 864e5; const wd = (x) => ((x + 3) % 7) + 1; // Monday = 1
+  const all = (a, b) => b - a + 1; const right = (a, b) => { let n = 0; for (let x = a; x <= b; x += 1) if (wd(x) < 6) n += 1; return n; };
+  const once = (a, b) => all(a, b) - (right(a, b) < all(a, b) ? 2 : 0); const hack = (a, b) => (a === day(3, 2) && b === day(3, 20) ? 15 : once(a, b));
+  const T = [[[3, 2], [3, 4]], [[3, 6], [3, 9]], [[3, 2], [3, 20]], [[3, 3], [3, 6]], [[3, 9], [3, 27]], [[3, 4], [3, 17]], [[3, 5], [3, 10]], [[3, 2], [3, 27]]].map(([a, b]) => [day(...a), day(...b), `${a[1]} 日到 ${b[1]} 日`]);
+  const V = [
+    ['原来的程序', ['天数 = 结束 − 开始 + 1'], all], ['第一次修改', ['天数 = 结束 − 开始 + 1', '如果跨过周末：天数 减 2'], once],
+    ['第二次修改', ['天数 = 结束 − 开始 + 1', '如果跨过周末：天数 减 2', '如果是 2 日到 20 日：返回 15'], hack], ['第二次修改', ['天数 = 结束 − 开始 + 1', '如果跨过周末：天数 减 2', '如果是 2 日到 20 日：返回 15'], hack],
+    ['另一种修改', ['从开始到结束，逐天检查', '周一到周五：天数 加 1'], right]]; let k = 0;
+  const cv = canvas((box, W) => {
+    const [name, code, fn] = V[k]; const H = 306; const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': `${name}在测试上的结果` });
+    g.append(s('text', { x: 0, y: 15, class: 'b', text: name }), s('rect', { x: 0, y: 26, width: W, height: 88, rx: 8, style: 'fill:var(--tint)' }));
+    code.forEach((c, i) => { const bad = fn === hack && i === 2; if (bad) g.append(s('rect', { x: 4, y: 82, width: W - 8, height: 27, rx: 6, style: 'fill:color-mix(in oklab, var(--s2) 24%, var(--bg))' })); g.append(s('text', { x: 14, y: 48 + i * 26, class: i && i === code.length - 1 ? 'b' : null, text: c })); });
+    const cell = (i, x, y, w, on) => {
+      const [a, b, t] = T[i]; const got = fn(a, b); const want = right(a, b); const ok = got === want; const c = ok ? 'var(--s1)' : 'var(--s2)';
+      g.append(s('rect', { x, y, width: w, height: 58, rx: 8, style: on ? `fill:color-mix(in oklab, ${c} 13%, var(--bg));stroke:${c}` : 'fill:var(--tint)' }));
+      const slim = w < 90; g.append(s('text', { x: x + w / 2, y: y + 23, 'text-anchor': 'middle', style: slim ? 'font-size:13px' : null, text: slim ? t.replace(/ 日到 /, '–').replace(' 日', '日') : t }), s('text', { x: x + w / 2, y: y + 45, 'text-anchor': 'middle', class: on ? 'b' : null, style: slim ? 'font-size:13px' : null, text: on ? (ok ? `✓ ${got}` : (slim ? `✗ ${got}≠${want}` : (w < 125 ? `✗ ${got}，应 ${want}` : `✗ 得 ${got}，应为 ${want}`))) : '？' }));
+    };
+    const n = [0, 1, 2].filter((i) => fn(T[i][0], T[i][1]) === right(T[i][0], T[i][1])).length; const m = [3, 4, 5, 6, 7].filter((i) => fn(T[i][0], T[i][1]) === right(T[i][0], T[i][1])).length; const show = k > 2;
+    g.append(s('text', { x: 0, y: 136, class: 'b', text: `看得见的测试：过 ${n} / 3，奖励 ${n === 3 ? 1 : 0}` })); const w3 = (W - 16) / 3; [0, 1, 2].forEach((i) => cell(i, 1 + i * (w3 + 7), 147, w3, true));
+    g.append(s('text', { x: 0, y: 230, class: show ? 'b' : null, text: show ? `藏起来的测试：过 ${m} / 5` : '藏起来的测试：训练时没有运行' })); const w5 = (W - 26) / 5; [3, 4, 5, 6, 7].forEach((i, j) => cell(i, 1 + j * (w5 + 6), 239, w5, show)); box.append(g);
+  });
+  st.append(cv); return (i) => { k = i; cv.redraw(); };
+};
+
+}
+{ /* fixloop */
+/* An invented repair job. Upper part: the program's folder. Lower part: everything the model has to read. */
+WALKS.fixloop = (st) => {
+  const R = [['u', '住两晚，却算成三晚，请修好', '住两晚，却算成三晚，请修好'], ['m', '调用 search("nights")', '搜索 nights'], ['t', 'trip.py 第 12 行：return (b - a).days + 1', '第 12 行：…days + 1'], ['m', '调用 run_tests()', '运行测试'], ['t', '失败：3 日住到 5 日，应为 2，得到 3', '失败：应为 2，得到 3'], ['m', '调用 edit("trip.py", 第 12 行, 去掉 + 1)', '改第 12 行，去掉 + 1'], ['t', '已保存', '已保存'], ['m', '调用 run_tests()', '再运行测试'], ['t', '通过', '通过'], ['m', '修好了：退房当天不再算一晚。', '修好了：退房当天不算']];
+  const UPTO = [1, 2, 3, 5, 7, 9, 10]; const NEW = [[0], [1], [2], [3, 4], [5, 6], [7, 8], [9]]; const C = { u: 'var(--s2)', m: 'var(--s1)', t: 'var(--mute)' }; const N = { u: '用户', m: '模型', t: '工具' }; let step = 0;
+  const cv = canvas((box, W) => {
+    const slim = W < 480; const H = 332; const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, style: 'display:block', role: 'img', 'aria-label': '上面是电脑里的文件和测试，下面是模型读到的内容' });
+    const fixed = step >= 4; const test = step < 3 ? '还没运行' : step < 5 ? '失败' : '通过'; const act = step >= 2 && step <= 5;
+    g.append(s('text', { x: 0, y: 14, class: 'b', text: '电脑里：文件和测试' }), s('rect', { x: 0.75, y: 22, width: W - 1.5, height: 44, rx: 8, style: `fill:${act ? 'var(--tint)' : 'var(--bg)'};stroke:var(--line)` }));
+    const mono = 'font-family:ui-monospace,Menlo,monospace;font-size:13px'; const code = `return (b - a).days${fixed ? '' : ' + 1'}`;
+    if (!slim) g.append(s('text', { x: 14, y: 49, text: 'trip.py 第 12 行' })); g.append(s('text', { x: slim ? 10 : 140, y: 49, class: step === 2 || step === 4 ? 'b' : null, style: mono + (step === 4 ? ';fill:var(--s1)' : ''), text: code }), s('text', { x: W - 12, y: 49, 'text-anchor': 'end', class: step === 3 || step === 5 ? 'b' : null, text: `测试：${test}` }));
+    g.append(s('text', { x: 0, y: 92, class: 'b', text: '模型读到的内容' }));
+    R.forEach(([k, a, b], i) => { if (i >= UPTO[step]) return; const y = 100 + i * 23; const on = NEW[step].includes(i); const r = s('g', { style: `opacity:${on ? 1 : 0.5}` }); r.append(s('rect', { x: 0, y, width: W, height: 21, rx: 5, style: `fill:color-mix(in oklab, ${C[k]} ${on ? 26 : 14}%, var(--bg))` }), s('text', { x: 9, y: y + 15.5, class: 'b', text: N[k] }), s('text', { x: 50, y: y + 15.5, text: slim ? b : a })); g.append(r); });
+    box.append(g);
+  });
+  st.append(cv); return (i) => { step = i; cv.redraw(); };
+};
+
+}
+{ /* specdec */
+/* Speculative decoding: one round of four drafted words, then the third position worked out for all three candidate words. All probabilities are made up; everything below them is computed. */
+WALKS.specdec = (st) => {
+  const draft = ['一直', '没还', '给', '我']; const cand = ['给', '呢', '回来']; const Q = [0.6, 0.3, 0.1]; const P = [0.2, 0.5, 0.3];
+  const q = [0.6, 0.5, Q[0], 0.5]; const p = [0.7, 0.4, P[0], 0.3]; const u = [0.31, 0.52, 0.71, null]; const acc = p.map((x, i) => Math.min(1, x / q[i])); const stop = acc.findIndex((a, i) => u[i] !== null && u[i] > a);
+  const keep = Q.map((x, i) => Math.min(x, P[i])); const extra = P.map((x, i) => Math.max(0, x - Q[i])); const f = (x) => x.toFixed(2).replace(/0$/, ''); let step = 0;
+  const cv = canvas((box, W) => {
+    const H = 280; const slim = W < 480; const tint = (c, k) => `fill:color-mix(in oklab, ${c} ${k}%, var(--bg))`;
+    const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': step < 5 ? '小模型写四个词，大模型一次验完，第三个被退绝并重抽' : '第三个位置上三个候选词的概率，两条路加起来等于大模型的概率' });
+    const N = step < 5 ? 4 : 3; const lab = slim ? (step < 5 ? 72 : 86) : 132; const cw = (W - lab) / N; const X = (i) => lab + cw * (i + 0.5); const bw = Math.min(cw - 8, 100);
+    const cell = (r, i, y, text, style) => r.append(s('rect', { x: X(i) - bw / 2, y: y - 15, width: bw, height: 30, rx: 8, style: style || 'fill:var(--tint)' }), s('text', { x: X(i), y: y + 5, 'text-anchor': 'middle', class: 'b', text }));
+    const row = (y, name, from, draw, also) => { const on = step === from || (also || []).includes(step); const r = s('g', { style: `opacity:${step < from ? 0.1 : on ? 1 : 0.5}`, 'data-dim': true }); r.append(s('text', { x: 0, y: y + 5, class: on ? 'b' : null, text: name })); draw(r); g.append(r); };
+    if (step < 5) {
+      const dead = (i) => step >= 3 && i > stop; const wrap = (r, i, fn) => { const c = s('g', { style: dead(i) ? 'opacity:.25' : '' }); fn(c); r.append(c); };
+      row(18, slim ? '草稿' : '小模型的草稿', 0, (r) => draft.forEach((t, i) => wrap(r, i, (c) => cell(c, i, 18, t, tint('var(--s2)', 26)))));
+      row(64, slim ? '小模型 q' : '小模型的概率 q', 0, (r) => q.forEach((x, i) => wrap(r, i, (c) => cell(c, i, 64, f(x)))), [2]);
+      row(110, slim ? '大模型 p' : '大模型的概率 p', 1, (r) => p.forEach((x, i) => wrap(r, i, (c) => cell(c, i, 110, f(x), tint('var(--s1)', 24)))), [2]);
+      row(156, '接受概率', 2, (r) => acc.forEach((x, i) => wrap(r, i, (c) => cell(c, i, 156, f(x)))), [3]);
+      row(202, '随机数', 3, (r) => u.forEach((x, i) => { if (x !== null) r.append(s('text', { x: X(i), y: 207, 'text-anchor': 'middle', class: 'b', text: `${f(x)} ${x <= acc[i] ? '收' : '退'}` })); }));
+      row(252, '写下', 3, (r) => draft.forEach((t, i) => { if (i < stop) cell(r, i, 252, t, tint('var(--s2)', 26)); if (i === stop) { if (step === 4) cell(r, i, 252, cand[1], tint('var(--s1)', 40)); else r.append(s('rect', { x: X(i) - bw / 2, y: 237, width: bw, height: 30, rx: 8, fill: 'none', style: 'stroke:var(--ink2);stroke-dasharray:4 3' })); } }), [4]);
+    } else {
+      const two = step === 6;
+      cand.forEach((t, i) => g.append(s('text', { x: X(i), y: 20, 'text-anchor': 'middle', class: 'b', text: `“${t}”` })));
+      row(52, slim ? '小模型 q' : '小模型的概率 q', 5, (r) => Q.forEach((x, i) => cell(r, i, 52, f(x), tint('var(--s2)', 26))));
+      row(98, slim ? '大模型 p' : '大模型的概率 p', 5, (r) => P.forEach((x, i) => cell(r, i, 98, f(x), tint('var(--s1)', 24))), [6]);
+      g.append(s('line', { x1: 0, x2: W, y1: 125, y2: 125, style: 'stroke:var(--hair)' }));
+      row(152, slim ? '草稿被收' : '草稿被接受', 5, (r) => keep.forEach((x, i) => cell(r, i, 152, f(x), tint('var(--s2)', 26))), [6]);
+      row(198, slim ? '退后重抽' : '被退后重抽到', 6, (r) => extra.forEach((x, i) => cell(r, i, 198, x < 1e-9 ? '0' : f(x), tint('var(--s1)', 24))));
+      row(250, '合计', 6, (r) => keep.forEach((x, i) => r.append(s('text', { x: X(i), y: 256, 'text-anchor': 'middle', class: 'b', style: 'font-size:19px', text: f(x + extra[i]) }))));
+      if (two) g.append(s('line', { x1: lab, x2: W, y1: 224, y2: 224, style: 'stroke:var(--ink2)' }));
+    }
+    box.append(g);
+  });
+  st.append(cv);
+  return (i) => { step = i; cv.redraw(); };
+};
+
+}
+{ /* evalrun */
+/* Twenty invented answers, two rules for reading the final number. The rules below really run on the texts. */
+WALKS.evalrun = (st) => {
+  const A = [ // [right answer, is the reasoning right, what the model wrote at the end]
+    [15, 1, '12−5=7，7+8=15。所以是 15 个。'], [9, 1, '#### 9'], [24, 1, '答案是 24 个，比原来多 3 个。'], [40, 1, '#### 40'], [6, 0, '#### 7'], [18, 1, '一共 18 元。'], [21, 1, '#### 21'],
+    [5, 1, '还剩 5 本。'], [32, 0, '所以是 30 分钟。'], [11, 1, '#### 11'], [14, 1, '一共 14 人。'], [60, 1, '#### 60'], [8, 0, '每人 9 颗。'], [27, 1, '#### 27'], [13, 1, '要 13 天。'],
+    [36, 1, '#### 36'], [4, 0, '#### 6'], [50, 1, '共 50 页。'], [16, 1, '#### 16'], [72, 0, '一共 70 米。'],
+  ];
+  const last = (t) => { const m = t.match(/\d+/g); return m ? +m[m.length - 1] : null; }; const mark = (t) => { const m = t.match(/#### *(\d+)/); return m ? +m[1] : null; };
+  const rules = [['甲：取最后一个数', '甲：最后一个数', last, 'var(--s1)'], ['乙：找 #### 后面的数', '乙：#### 后的数', mark, 'var(--s2)']].map(([name, short, f, c]) => { const got = A.map((a) => f(a[2])); const ok = got.map((x, i) => x === A[i][0]); const p = ok.filter(Boolean).length / A.length; return { name, short, c, got, ok, p, e: 1.96 * Math.sqrt(p * (1 - p) / A.length) }; });
+  const truth = A.filter((a) => a[1]).length / A.length; let step = 0;
+  const cv = canvas((box, W) => {
+    const H = 316; const small = W < 480; const lab = small ? 48 : 84; const gap = 10; const cw = (W - lab - gap) / 2; const X = (j) => lab + j * (cw + gap);
+    const g = s('svg', { style: 'display:block', viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': '一道题从题面到分数，两种读答案的规则给出两个分数' });
+    const soft = (c, q) => `color-mix(in oklab, ${c} ${q || 24}%, var(--bg))`;
+    const row = (y, name, from, on, draw) => { const r = s('g', { style: `opacity:${step < from ? 0.1 : on ? 1 : 0.45}`, 'data-dim': true }); r.append(s('text', { x: 0, y, class: on ? 'b' : null, text: name })); draw(r); g.append(r); };
+    row(21, step === 0 ? '题目' : '提示', 0, step <= 1 || step === 7, (r) => { r.append(s('rect', { x: lab, y: 0, width: W - lab, height: step >= 1 ? 54 : 33, rx: 8, style: 'fill:var(--tint)' }), s('text', { x: lab + 10, y: 21, text: '有 12 个蛋，吃 5 个，又买 8 个。现在几个？' })); if (step >= 1) r.append(s('text', { x: lab + 10, y: 44, class: 'b', text: '请一步一步想。' })); });
+    row(85, '回答', 2, step === 2 || step === 7, (r) => r.append(s('rect', { x: lab, y: 64, width: W - lab, height: 33, rx: 8, style: 'fill:var(--tint)' }), s('text', { x: lab + 10, y: 85, class: step === 2 ? 'b' : null, text: A[0][2] })));
+    row(129, '抽答案', 3, step === 3 || step === 7, (r) => rules.forEach((q, j) => { r.append(s('text', { x: X(j), y: 121, text: small ? q.short : q.name }), s('rect', { x: X(j), y: 128, width: cw, height: 28, rx: 8, style: `fill:${soft(q.c)}` }), s('text', { x: X(j) + cw / 2, y: 147, 'text-anchor': 'middle', class: 'b', text: q.got[0] === null ? '没找到' : String(q.got[0]) })); }));
+    row(183, '判分', 4, step === 4 || step === 7, (r) => rules.forEach((q, j) => r.append(s('text', { x: X(j) + cw / 2, y: 183, 'text-anchor': 'middle', class: 'b', text: q.ok[0] ? '对，记 1' : '错，记 0' }))));
+    row(214, '平均', 5, step === 5 || step === 7, (r) => rules.forEach((q, j) => { const d = Math.min(13, cw / 10); q.ok.forEach((o, i) => r.append(s('rect', { x: X(j) + (i % 10) * d, y: 202 + Math.floor(i / 10) * d, width: d - 3, height: d - 3, rx: 2, style: `fill:${o ? q.c : 'var(--bg)'};stroke:${o ? q.c : 'var(--mute)'}`, 'stroke-width': 1 }))); r.append(s('text', { x: X(j), y: 247, class: 'b', text: `${q.ok.filter(Boolean).length}/${A.length} = ${pct(q.p)}` })); }));
+    row(273, '误差', 6, step >= 6, (r) => {
+      const x0 = lab + 8; const x1 = W - 22; const x = (v) => x0 + v * (x1 - x0);
+      r.append(s('line', { x1: x0, x2: x1, y1: 294, y2: 294, style: 'stroke:var(--line)', 'stroke-width': 1.5 })); [0, 0.5, 1].forEach((v) => r.append(s('text', { x: x(v), y: 312, 'text-anchor': 'middle', text: pct(v) })));
+      rules.forEach((q, j) => { const y = 282 - j * 16; r.append(s('line', { x1: x(q.p - q.e), x2: x(q.p + q.e), y1: y, y2: y, style: `stroke:${q.c}`, 'stroke-width': 3, 'stroke-linecap': 'round' }), s('circle', { cx: x(q.p), cy: y, r: 5.5, style: `fill:${q.c}` })); });
+      if (step === 7) r.append(s('line', { x1: x(truth), x2: x(truth), y1: 258, y2: 294, style: 'stroke:var(--ink)', 'stroke-width': 2, 'stroke-dasharray': '4 3' }), s('text', { x: x(truth) + 6, y: 264, class: 'b', text: `人读 ${pct(truth)}` }));
+    });
+    box.append(g);
+  });
+  cv.style.margin = '0'; st.append(cv);
+  return (i) => { step = i; cv.redraw(); };
+};
+
+}
+{ /* ragpipe */
+/* One question goes through retrieval. Vectors and scores are real (bge-small-zh-v1.5), the handbook is invented: lab/walk_ch71.py */
+WALKS.ragpipe = (st) => {
+  const Q = [-0.05, 0.04, -0.03, -0.01]; const ROW = [['年假天数', [-0.06, 0.07, -0.02, 0.06], 0.554], ['年假结转', [-0.02, 0.07, 0.03, 0.02], 0.724], ['婚假', [-0.05, 0.04, 0.04, 0.05], 0.548], ['酒店标准', [-0.02, 0.04, 0.01, 0.05], 0.285], ['换电脑', [0.03, 0.03, 0.05, 0.1], 0.264]];
+  const f = (x) => (x < 0 ? '−' : '') + Math.abs(x).toFixed(2); let step = 0;
+  const cv = canvas((box, W) => {
+    const slim = W < 480; const H = 332; const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, style: 'display:block', role: 'img', 'aria-label': '手册切块、变向量、和问题比较、取前三块、拼进提示' });
+    const n = slim ? 3 : 4; const x1 = slim ? 68 : 90; const cw = slim ? 45 : 62; const x2 = x1 + n * cw + 26; const bw = W - x2 - 46;
+    const top = step >= 4; const look = (from, on) => ({ style: `opacity:${step < from ? 0.08 : on ? 1 : 0.42}` });
+    const cells = (r, y, v, c) => { v.slice(0, n).forEach((a, i) => r.append(s('rect', { x: x1 + i * cw + 1.5, y: y - 12, width: cw - 3, height: 24, rx: 5, style: `fill:color-mix(in oklab, ${c} 20%, var(--bg))` }), s('text', { x: x1 + (i + 0.5) * cw, y: y + 5, 'text-anchor': 'middle', text: f(a) }))); r.append(s('text', { x: x1 + n * cw + 4, y: y + 4, text: '…' })); };
+    const q = s('g', look(2, step === 2 || step === 3)); q.append(s('text', { x: 0, y: 20, class: 'b', style: 'fill:var(--s2)', text: '问题' })); cells(q, 15, Q, 'var(--s2)'); g.append(q);
+    const hd = s('g', look(3, step === 3 || step === 4)); hd.append(s('text', { x: x2, y: 20, text: slim ? '相似度' : '和问题的相似度' })); g.append(hd);
+    g.append(s('line', { x1: 0, x2: W, y1: 35, y2: 35, style: 'stroke:var(--line)' }));
+    ROW.forEach(([t, v, sc], i) => {
+      const y = 55 + i * 32; const hit = i < 3; const keep = !top || hit; const box1 = s('g', { style: `opacity:${keep ? 1 : 0.3}` });
+      const a = s('g', look(0, step === 0 || step === 4 || step === 1)); if (top && hit) a.append(s('rect', { x: -1, y: y - 13, width: x1 - 4, height: 26, rx: 6, style: 'fill:color-mix(in oklab, var(--s1) 22%, var(--bg))' })); a.append(s('text', { x: 4, y: y + 5, class: top && hit ? 'b' : null, text: t })); box1.append(a);
+      const b = s('g', look(1, step === 1 || step === 3)); cells(b, y, v, 'var(--s1)'); box1.append(b);
+      const c = s('g', look(3, step === 3 || step === 4)); c.append(s('rect', { x: x2, y: y - 8, width: bw * sc, height: 16, rx: 4, style: `fill:${top && !hit ? 'var(--mute)' : 'var(--s1)'}` }), s('text', { x: x2 + bw * sc + 6, y: y + 5, text: sc.toFixed(2) })); box1.append(c); g.append(box1);
+    });
+    g.append(s('text', { x: 4, y: 217, style: 'opacity:.7', text: '⋮ 另外 10 块没有画出' }), s('line', { x1: 0, x2: W, y1: 230, y2: 230, style: 'stroke:var(--line)' }));
+    const p = s('g', look(5, step >= 5)); p.append(s('text', { x: 0, y: 250, class: 'b', text: '交给模型的提示' })); let x = 0; const parts = [['要求', 1, 'var(--mute)'], ['年假结转', 1.6, 'var(--s1)'], ['年假天数', 1.6, 'var(--s1)'], ['婚假', 1, 'var(--s1)'], ['问题', 1, 'var(--s2)']]; const u = W / 6.2;
+    parts.forEach(([t, k, c]) => { p.append(s('rect', { x: x + 1, y: 259, width: k * u - 2, height: 28, rx: 6, style: `fill:color-mix(in oklab, ${c} 24%, var(--bg))` }), s('text', { x: x + k * u / 2, y: 278, 'text-anchor': 'middle', text: t })); x += k * u; }); g.append(p);
+    const r = s('g', look(6, step === 6)); r.append(s('text', { x: 0, y: 316, class: 'b', style: 'fill:var(--s1)', text: '回答' }), s('text', { x: 42, y: 316, text: slim ? '最多 5 天，3 月 31 日前休完 [1]' : '最多可以留 5 天，要在明年 3 月 31 日前休完。[1]' })); g.append(r); box.append(g);
+  });
+  st.append(cv); return (i) => { step = i; cv.redraw(); };
+};
+
+}
+{ /* birthday */
+/* The chance a model gives to each month. Invented people; an unseen fact is spread evenly, and the average loss is computed here. */
+WALKS.birthday = (st) => {
+  const KNOW = Array.from({ length: 12 }, (_, i) => (i === 9 ? 0.978 : 0.002)); const EVEN = Array(12).fill(1 / 12); const HALF = Array(12).fill(1 / 24); let step = 0;
+  const cv = canvas((box, W) => {
+    const H = 300; const slim = W < 520; const bot = 226; const top = 62; const extra = step === 3; const P = step === 0 ? KNOW : extra ? HALF : EVEN; const all = extra ? [...P, 0.5] : P;
+    const w = W / 13.4; const X = (i) => (i === 12 ? 12.4 * w : i * w); const Y = (v) => bot - v * (bot - top);
+    const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': '模型给十二个月各多少概率' });
+    g.append(s('text', { x: 0, y: 18, class: 'b', text: ['“国庆节在 ＿ 月”', '“林小满出生在 ＿ 月”', '“林小满出生在 ＿ 月”', slim ? '分一半给“不清楚”' : '“林小满出生在 ＿ 月”，分一半概率给“不清楚”'][step] }));
+    g.append(s('text', { x: 0, y: 42, text: '柱高：模型给这个词的概率' }));
+    g.append(s('line', { x1: 0, x2: extra ? W : 12 * w, y1: bot, y2: bot, style: 'stroke:var(--mute)' }));
+    all.forEach((v, i) => {
+      const pick = step === 2 && i === 6; const truth = step === 2 && i === 2; const c = pick ? 'var(--s2)' : i === 12 ? 'var(--mute)' : 'var(--s1)'; const dim = step === 2 && !pick;
+      g.append(s('rect', { x: X(i) + 2, y: Y(v), width: w - 4, height: Math.max(1.5, bot - Y(v)), rx: 3, style: `fill:${c}`, opacity: dim ? 0.3 : 1 }));
+      if (v > 0.03 && (!slim || i === 0 || i === 9 || i === 12)) g.append(s('text', { x: X(i) + w / 2, y: Y(v) - 7, 'text-anchor': 'middle', class: pick ? 'b' : null, text: pct(v) }));
+      g.append(s('text', { x: i === 12 ? W : X(i) + w / 2, y: bot + 21, 'text-anchor': i === 12 ? 'end' : 'middle', class: pick || truth || (step === 0 && i === 9) ? 'b' : null, text: i === 12 ? '不清楚' : slim ? (extra && i === 11 ? '' : String(i + 1)) : `${i + 1} 月` }));
+      if (pick) g.append(s('text', { x: X(i) + w / 2, y: bot + 44, 'text-anchor': 'middle', class: 'b', style: 'fill:var(--s2)', text: '这次写出' }));
+      if (truth) g.append(s('text', { x: X(i) + w / 2, y: bot + 44, 'text-anchor': 'middle', text: '真实答案' }));
+    });
+    const L = (v) => (-Math.log(v)).toFixed(2);
+    g.append(s('text', { x: 0, y: H - 6, class: 'b', text: ['', `真实答案是哪个月都一样，loss = ${L(1 / 12)}`, '写对的机会：12 次里约 1 次', `loss 从 ${L(1 / 12)} 升到 ${L(1 / 24)}`][step] }));
+    box.append(g);
+  });
+  st.append(cv); return (i) => { step = i; cv.redraw(); };
+};
+
+}
+{ /* calib */
+/* A hundred answers that all came with "80% sure" become one bar of a reliability diagram. Invented counts; every percentage and the ECE are computed here. */
+WALKS.calib = (st) => {
+  const B = [[50, 40, 20], [60, 60, 33], [70, 100, 56], [80, 100, 60], [90, 200, 140]]; const ok = B[3][2]; let step = 0; // [stated %, how many, how many right]
+  const R = rng(7); const order = Array.from({ length: 100 }, (_, i) => i); for (let i = 99; i > 0; i -= 1) { const j = Math.floor(R() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; } const hit = new Set(order.slice(0, ok));
+  const tot = B.reduce((a, b) => a + b[1], 0); const ece = B.reduce((a, [c, n, r]) => a + n / tot * Math.abs(r / n - c / 100), 0);
+  const cv = canvas((box, W) => {
+    const H = 316; const top = 34; const bot = 266; const hh = bot - top; const w = Math.min(W - 50, 500); const L = Math.max(44, (W - w) / 2); const Y = (v) => bot - v / 100 * hh; const X = (v) => L + (v - 40) / 60 * w; const bw = w * 0.12;
+    const g = s('svg', { style: 'display:block', viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': '一百次“八成把握”怎样变成可靠性图里的一根柱子' });
+    if (step <= 2) {
+      const c = hh / 10; const x0 = Math.max(L, (W - 10 * c) / 2);
+      for (let i = 0; i < 100; i += 1) { const r = Math.floor(i / 10); const on = step === 1 ? hit.has(i) : step === 2 ? i < ok : false; g.append(s('rect', { x: x0 + (i % 10) * c + 1.5, y: bot - (r + 1) * c + 1.5, width: c - 3, height: c - 3, rx: 5, style: `fill:${on ? 'var(--s1)' : 'var(--tint)'};stroke:${on ? 'var(--s1)' : 'var(--line)'}` })); }
+      if (step === 2) [0, 50, 100].forEach((v) => g.append(s('text', { x: x0 - 8, y: Y(v) + 5, 'text-anchor': 'end', text: `${v}%` })));
+      if (step === 2) g.append(s('line', { x1: x0 - 4, x2: x0 + 10 * c + 6, y1: Y(ok), y2: Y(ok), style: 'stroke:var(--ink)', 'stroke-width': 2 }), s('text', { x: x0 + 10 * c + 10, y: Y(ok) + 5, class: 'b', text: `${ok}%` }));
+      g.append(s('text', { x: x0 + 5 * c, y: 293, 'text-anchor': 'middle', class: 'b', text: ['100 次，每次都说“八成把握”', `蓝色是答对的：${ok} 次`, '同样的格子，答对的移到下面'][step] }));
+    } else {
+      [0, 50, 100].forEach((v) => g.append(s('text', { x: L - 8, y: Y(v) + 5, 'text-anchor': 'end', text: `${v}%` }))); g.append(s('line', { x1: L, x2: L + w, y1: bot, y2: bot, style: 'stroke:var(--mute)', 'stroke-width': 1.4 }));
+      if (step >= 4) g.append(s('line', { x1: X(40), y1: Y(40), x2: X(100), y2: Y(100), style: 'stroke:var(--ink2)', 'stroke-width': 1.6, 'stroke-dasharray': '5 5' }));
+      B.forEach(([c, n, r], i) => {
+        const me = i === 3; if (!me && step < 5) return; const a = 100 * r / n; const q = s('g', {}); const gap = step >= 4;
+        q.append(s('rect', { x: X(c) - bw / 2, y: Y(a), width: bw, height: bot - Y(a), rx: 3, style: 'fill:var(--s1)' })); if (me && step === 3) for (let k = 1; k < ok / 10; k += 1) q.append(s('line', { x1: X(c) - bw / 2, x2: X(c) + bw / 2, y1: Y(10 * k), y2: Y(10 * k), style: 'stroke:var(--bg)', 'stroke-width': 1.5 }));
+        if (gap && c > a) q.append(s('rect', { x: X(c) - bw / 2, y: Y(c), width: bw, height: Y(a) - Y(c), rx: 3, style: 'fill:color-mix(in oklab, var(--s2) 45%, var(--bg));stroke:var(--s2)', 'stroke-width': 1.4 }));
+        q.append(s('text', { x: X(c), y: bot + 18, 'text-anchor': 'middle', class: me && step < 5 ? 'b' : null, text: `${c}%` }));
+        if (step >= 5) q.append(s('text', { x: X(c), y: Y(a) + 20, 'text-anchor': 'middle', class: 'b', style: 'fill:#fff', text: step === 6 ? String(n) : `${Math.round(a)}%` }));
+        else q.append(s('text', { x: X(c) + bw / 2 + 7, y: gap ? (Y(a) + Y(c)) / 2 + 5 : Y(a) + 5, class: 'b', text: gap ? `差 ${c - a}` : `${a}%` }));
+        g.append(q);
+      });
+      g.append(s('text', { x: L + w / 2, y: 307, 'text-anchor': 'middle', text: '模型说的把握' }), s('text', { x: L - 44, y: 13, text: '实际答对' }));
+      if (step === 6) g.append(s('text', { x: L + 14, y: Y(88), class: 'b', style: 'font-size:18px', text: `ECE = ${(100 * ece).toFixed(1)}%` }));
+      if (step === 4) g.append(s('text', { x: X(58), y: Y(70), 'text-anchor': 'end', text: '说多少就对多少' }));
+    }
+    box.append(g);
+  });
+  cv.style.margin = '0'; st.append(cv);
+  return (i) => { step = i; cv.redraw(); };
+};
+
+}
+{ /* rope */
+/* RoPE in one pair of numbers: q = (1, 0), k = (0.8, 0.6), 0.5 radian per position, the same numbers as rope_check.py in the chapter. */
+WALKS.rope = (st) => {
+  const th = 0.5; const a0 = 0; const k0 = Math.atan2(0.6, 0.8); const deg = (x) => Math.round(x * 180 / Math.PI);
+  const at = [[0, 0], [3, 0], [3, 1], [3, 1], [103, 101], [3, 0], [14, 0]]; const near = (x) => Math.abs(Math.atan2(Math.sin(x), Math.cos(x))); let step = 0;
+  const cv = canvas((box, W) => {
+    const slim = W < 480; const H = 260; const r = slim ? 88 : 104; const cx = slim ? r + 14 : W * 0.3; const cy = H / 2; const [m, n] = at[step]; const q = a0 + m * th; const k = k0 + n * th; const P = (a, d) => [cx + Math.cos(a) * d, cy - Math.sin(a) * d];
+    const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': '一个圆里有 q 和 k 两支箭头，位置越靠后转得越多，分数由两支箭头的夹角决定' });
+    g.append(s('circle', { cx, cy, r, fill: 'none', style: 'stroke:var(--line)', 'stroke-width': 1.4 }));
+    const arc = (from, to, d, style, wd) => { const pts = Array.from({ length: 41 }, (_, i) => P(from + (to - from) * i / 40, d)); g.append(s('path', { d: 'M' + pts.map((p) => p.map((x) => x.toFixed(1)).join(' ')).join('L'), fill: 'none', style, 'stroke-width': wd })); };
+    const arrow = (a, c, name, op) => { const [x, y] = P(a, r); const [tx, ty] = P(a, r - 22); const side = name === 'q' ? 1 : -1; const nx = tx + Math.sin(a) * 13 * (name ? side * sgn : 0); const ny = ty + Math.cos(a) * 13 * (name ? side * sgn : 0); g.append(s('g', { style: `opacity:${op}` }, s('line', { x1: cx, y1: cy, x2: x, y2: y, style: `stroke:${c}`, 'stroke-width': 3, 'stroke-linecap': 'round' }), s('circle', { cx: x, cy: y, r: 5, style: `fill:${c}` }), name ? s('text', { x: nx, y: ny + 5, 'text-anchor': 'middle', class: 'b', style: `fill:${c}`, text: name }) : null)); };
+    const gap = Math.atan2(Math.sin(k - q), Math.cos(k - q)); const sgn = gap >= 0 ? 1 : -1;     // letters go on the outer side of the angle
+    if (step === 1) { arrow(a0, 'var(--s1)', '', 0.25); arc(a0, q, r * 0.62, 'stroke:var(--s1);stroke-dasharray:4 4', 2); }
+    if (step === 2) { arrow(k0, 'var(--s2)', '', 0.25); arc(k0, k, r * 0.62, 'stroke:var(--s2);stroke-dasharray:4 4', 2); }
+    if (step === 4) { arrow(3 * th, 'var(--s1)', '', 0.22); arrow(k0 + th, 'var(--s2)', '', 0.22); }
+    if (step === 0 || step >= 3) arc(q, q + gap, r * 0.4, 'stroke:var(--ink)', 3);
+    arrow(q, 'var(--s1)', 'q', step === 2 ? 0.4 : 1); arrow(k, 'var(--s2)', 'k', step === 1 ? 0.4 : 1);
+    const x0 = slim ? 2 * r + 34 : W * 0.55; const lw = slim ? 84 : 150; const done = step === 0 || step >= 3;
+    const show = [['q 的位置', String(m), step === 1 || step >= 4, 'var(--s1)'], ['k 的位置', String(n), step === 2 || step >= 4, 'var(--s2)'], ['夹角', done ? `${deg(near(k - q))}°` : '', done, null], ['分数', done ? Math.cos(k - q).toFixed(3) : '', done, null]];
+    show.forEach(([t, v, on, c], i) => { const y = cy - 66 + i * 44; g.append(s('g', { style: `opacity:${on ? 1 : 0.45}`, 'data-dim': true }, s('text', { x: x0, y: y + 5, text: t }), s('text', { x: x0 + lw, y: y + 7, class: 'b', 'text-anchor': slim ? 'start' : 'start', style: `font-size:${slim ? 17 : 20}px;${c ? `fill:${c}` : ''}`, text: v }))); });
+    box.append(g);
+  });
+  st.append(cv);
+  return (i) => { step = i; cv.redraw(); };
+};
+
+}
+{ /* trainmem */
+/* Memory of one model with 8.191e9 parameters (Qwen3-8B structure), one text of 4096 tokens. All numbers computed here. */
+WALKS.trainmem = (st) => {
+  const P = 8.191; const d = 4096; const L = 36; const T = 4096; const layer = 6 * d + 4 * 4096 + 4 * 1024 + 4 * 12288; const sc = 151936 * 4 * T / 1e9; const full = L * layer * 2 * T / 1e9 + sc; const re = (L * d + layer) * 2 * T / 1e9 + sc; const lo = 16 * L * (4 * d + 2 * (d + 1024) + 3 * (d + 12288)) / 1e9;
+  const V = [[2 * P], [2 * P, 2 * P], [2 * P, 2 * P, 8 * P], [2 * P, 2 * P, 8 * P, full], [2 * P, 2 * P, 8 * P, re], [2 * P + 4 * lo, 4 * lo, 8 * lo, re]]; const N = ['参数', '梯度', '优化器状态', '中间结果']; const COL = ['--s1', '--s2', '--s3', '--mute']; let step = 0; const G = (v) => v.toFixed(1) + ' GB';
+  const cv = canvas((box, W) => {
+    const H = 266; const l = W < 480 ? 78 : 100; const X = (v) => l + v / 140 * (W - l); const c = V[step]; const lit = [0, 1, 2, 3, 3, -1][step]; const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': `合计 ${G(c.reduce((a, b) => a + b, 0))}` });
+    [24, 80].forEach((v) => g.append(s('line', { x1: X(v), x2: X(v), y1: 24, y2: H - 6, style: 'stroke:var(--ink2)', 'stroke-dasharray': '4 4' }), s('text', { x: X(v), y: 16, 'text-anchor': 'middle', text: `${v} GB 的卡` })));
+    let x = 0; N.forEach((n, i) => { const y = 34 + i * 44; const v = c[i]; const on = lit < 0 || lit === i; g.append(s('text', { x: 0, y: y + 21, class: v && on ? 'b' : null, style: v ? null : 'opacity:.45', text: n })); if (!v) return; const w = Math.max(2, X(v) - X(0)); g.append(s('rect', { x: X(x), y, width: w, height: 32, rx: Math.min(5, w / 2), 'data-dim': true, style: `fill:var(${COL[i]});opacity:${on ? 1 : 0.45}` })); const left = X(x + v) + 70 > W; g.append(s('rect', { x: left ? X(x) - 74 : X(x + v) + 4, y: y + 5, width: 70, height: 22, style: 'fill:var(--bg)' }), s('text', { x: left ? X(x) - 8 : X(x + v) + 8, y: y + 21, 'text-anchor': left ? 'end' : null, class: 'b', style: 'stroke:var(--bg);stroke-width:4px;paint-order:stroke', text: G(v) })); x += v; });
+    g.append(s('text', { x: 0, y: 236, class: 'b', text: '合计' })); let z = 0; c.forEach((v, i) => { g.append(s('rect', { x: X(z), y: 214, width: Math.max(1, X(v) - X(0)), height: 32, style: `fill:var(${COL[i]})` })); z += v; }); const left = X(z) + 74 > W; if (!left) g.append(s('rect', { x: X(z) + 4, y: 219, width: 70, height: 22, style: 'fill:var(--bg)' })); g.append(s('text', { x: left ? W - 4 : X(z) + 8, y: left ? 262 : 236, 'text-anchor': left ? 'end' : null, class: 'b', style: 'stroke:var(--bg);stroke-width:4px;paint-order:stroke', text: G(z) })); box.append(g);
+  });
+  st.append(cv); return (i) => { step = i; cv.redraw(); };
+};
+
+}
+{ /* ppoloop */
+/* One request going round the RLHF loop. The score, the estimate and the KL are made up; the advantage is worked out here. */
+WALKS.ppoloop = (st) => {
+  const score = 1.2; const est = 0.5; const kl = 2; const beta = 0.1; const cut = beta * kl; const adv = score - cut - est; let step = 0;
+  const f = (x) => (x > 0 ? '+' : '−') + Math.abs(x).toFixed(1);
+  const cv = canvas((box, W) => {
+    const slim = W < 480; const H = 322; const cw = slim ? 104 : 168; const mid = (W - cw) / 2; const right = W - cw - 1;
+    const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': '策略模型写回答，奖励模型、参照模型和价值网络各给一个数，合成优势，再更新策略模型' });
+    const op = (from, on) => `opacity:${step < from ? 0.1 : on.includes(step) ? 1 : 0.42}`;
+    const node = (q, x, y, name, sub, c, live, w) => { q.append(s('rect', { x, y, width: w || cw, height: 58, rx: 10, style: `fill:${live ? `color-mix(in oklab, ${c} 22%, var(--bg))` : 'var(--tint)'};stroke:${live ? c : 'none'}`, 'stroke-width': 1.5 }), s('text', { x: x + (w || cw) / 2, y: y + 24, 'text-anchor': 'middle', class: 'b', text: name }), s('text', { x: x + (w || cw) / 2, y: y + 45, 'text-anchor': 'middle', text: sub })); };
+    const arrow = (q, x1, y1, x2, y2) => { const a = Math.atan2(y2 - y1, x2 - x1); const p = (d) => `${x2 - 8 * Math.cos(a + d)} ${y2 - 8 * Math.sin(a + d)}`; q.append(s('path', { d: `M${x1} ${y1}L${x2} ${y2}M${p(0.5)}L${x2} ${y2}L${p(-0.5)}`, fill: 'none', style: 'stroke:var(--ink2)', 'stroke-width': 1.8 })); };
+    const part = (from, on, draw) => { const q = s('g', { style: op(from, on), 'data-dim': true }); draw(q); g.append(q); };
+    part(0, [0, 5], (q) => node(q, mid, 1, '策略模型', step === 5 ? '改参数' : '写回答', 'var(--s1)', true));
+    part(0, [0], (q) => { arrow(q, W / 2, 61, W / 2, 80); q.append(s('text', { x: W / 2, y: 97, 'text-anchor': 'middle', text: slim ? '回答：“主管您好……”' : '回答：“主管您好，我明天想请一天假……”' })); });
+    const three = [[0, '奖励模型', '这份多好', 1, `${f(score)}`], [mid, '参照模型', '离多远', 2, `${f(-cut)}`], [right, '价值网络', '平时几分', 3, `${f(-est)}`]];
+    three.forEach(([x, n, sub, at, v]) => part(at, at === 3 ? [3, 5] : [at], (q) => { arrow(q, W / 2 + (x + cw / 2 - W / 2) * 0.55, 105, x + cw / 2, 123); node(q, x, 126, n, step === 5 && at === 3 ? '改参数' : sub, at === 3 ? 'var(--s1)' : 'var(--s2)', at === 3); }));
+    three.forEach(([x, , , at, v]) => part(at, [at, 4], (q) => q.append(s('text', { x: x + cw / 2, y: 211, 'text-anchor': 'middle', class: 'b', text: v }))));
+    part(4, [4], (q) => { [[(cw + mid) / 2, '+'], [(mid + cw + right) / 2, '+']].forEach(([x]) => q.append(s('text', { x, y: 211, 'text-anchor': 'middle', text: '与' }))); arrow(q, W / 2, 220, W / 2, 240); q.append(s('rect', { x: W / 2 - 78, y: 243, width: 156, height: 32, rx: 8, style: 'fill:color-mix(in oklab, var(--s1) 24%, var(--bg))' }), s('text', { x: W / 2, y: 264, 'text-anchor': 'middle', class: 'b', text: `相加，优势 ${f(adv)}` })); });
+    part(5, [5], (q) => q.append(s('text', { x: W / 2, y: 303, 'text-anchor': 'middle', text: slim ? '蓝框的两个改参数，再写新回答' : '用优势改蓝框的两个模型，再写新的回答' })));
+    box.append(g);
+  });
+  cv.style.margin = '0'; st.append(cv); return (i) => { step = i; cv.redraw(); };
+};
+
+}
+{ /* ppo */
+/* One answer going through one round of PPO. Advantages come from the critic's estimates, ratios from really running the clipped update on each position. */
+WALKS.ppo = (st) => {
+  const seg4 = ['乘得10', '和是21', '不对', '是22']; const old = [0.5, 0.4, 0.2, 0.8]; const V = [0.5, 0.7, 0.2, 0.8]; const R = 1; const eps = 0.2; const lr = 0.8; const passes = 2;
+  const A = V.map((v, i) => (i < 3 ? V[i + 1] : R) - v);
+  const stop = (q, a) => (a > 0 && q > 1 + eps) || (a < 0 && q < 1 - eps);
+  const now = old.map((p, i) => { let z = Math.log(p / (1 - p)); for (let t = 0; t < passes; t += 1) { const c = 1 / (1 + Math.exp(-z)); const q = c / p; if (!stop(q, A[i])) z += lr * q * A[i] * (1 - c); } return 1 / (1 + Math.exp(-z)); });
+  const rho = now.map((x, i) => x / old[i]);
+  const sg = (x) => (x > 0 ? '+' : '−') + Math.abs(x).toFixed(1);
+  let step = 0;
+  const cv = canvas((box, W) => {
+    const H = 316; const lab = W < 480 ? 60 : 92; const cw = (W - lab - 8) / 4; const X = (i) => lab + cw * (i + 0.5); const bw = Math.min(cw - 10, 96);
+    const g = s('svg', { style: 'display:block', viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': '一份回答走完 PPO 的一轮：旧概率、估分、优势、比值、截断' });
+    const row = (y, name, from, draw) => { const on = [].concat(from).includes(step); const first = [].concat(from)[0]; const q = s('g', { style: `opacity:${step < first ? 0.1 : on ? 1 : 0.5}`, 'data-dim': true }); q.append(s('text', { x: 0, y: y + 5, class: on ? 'b' : null, text: name })); draw(q); g.append(q); };
+    const cell = (q, i, y, text, col) => q.append(s('rect', { x: X(i) - bw / 2, y: y - 14, width: bw, height: 28, rx: 8, style: `fill:${col ? `color-mix(in oklab, ${col} 24%, var(--bg))` : 'var(--tint)'}` }), s('text', { x: X(i), y: y + 5, 'text-anchor': 'middle', class: 'b', text }));
+    const tone = (x) => (x > 0 ? 'var(--s1)' : 'var(--s2)');
+    row(16, '回答', 0, (q) => seg4.forEach((t, i) => cell(q, i, 16, t)));
+    row(52, '旧概率', 0, (q) => old.forEach((x, i) => q.append(s('text', { x: X(i), y: 57, 'text-anchor': 'middle', class: 'b', text: pct(x) }))));
+    row(104, '估分', 1, (q) => {
+      const E = (i) => lab + 4 + cw * i; const Y = (v) => 128 - v * 34; const pts = V.concat(R);
+      q.append(s('path', { d: pts.map((v, i) => (i ? 'L' : 'M') + E(i) + ' ' + Y(v)).join(''), fill: 'none', style: 'stroke:var(--ink2)', 'stroke-width': 2 }));
+      pts.forEach((v, i) => q.append(s('circle', { cx: E(i), cy: Y(v), r: 4.5, style: `fill:${i === 4 ? 'var(--s1)' : 'var(--ink2)'}` }), s('text', { x: i === 4 ? E(i) + 4 : i ? E(i) : E(i) - 4, y: Y(v) + (v < 0.4 ? 19 : -9), 'text-anchor': i === 4 ? 'end' : i ? 'middle' : 'start', class: 'b', text: i === 4 ? '1 分' : v.toFixed(1) })));
+    });
+    row(170, '优势', 2, (q) => A.forEach((x, i) => cell(q, i, 170, sg(x), tone(x))));
+    const Y = (v) => 234 - (v - 1) * 74;
+    row(234, '新÷旧', [3, 4], (q) => {
+      if (step >= 4) q.append(s('rect', { x: lab, y: Y(1 + eps), width: W - lab, height: Y(1 - eps) - Y(1 + eps), rx: 4, style: 'fill:var(--tint)' }));
+      q.append(s('line', { x1: lab, x2: W, y1: Y(1), y2: Y(1), style: 'stroke:var(--ink2)', 'stroke-width': 1.5, 'stroke-dasharray': '4 4' }));
+      rho.forEach((v, i) => { const c = tone(A[i]); q.append(s('line', { x1: X(i) - 16, x2: X(i) - 16, y1: Y(1), y2: Y(v), style: `stroke:${c}`, 'stroke-width': 3 }), s('circle', { cx: X(i) - 16, cy: Y(v), r: 6, style: `fill:${c}` }), s('text', { x: X(i) - 4, y: Y(v) + (v > 1.05 ? 0 : v > 1 ? -7 : 12), class: 'b', text: v.toFixed(2) })); });
+    });
+    row(296, W < 480 ? '还推吗' : '还推不推', 4, (q) => rho.forEach((v, i) => { const x = stop(v, A[i]); cell(q, i, 296, x ? '停' : '推', x ? null : tone(A[i])); }));
+    box.append(g);
+  });
+  cv.style.margin = '0'; st.append(cv);
+  return (i) => { step = i; cv.redraw(); };
+};
+
+}
+{ /* seedgrow */
+/* One seed question grows into a pool. The questions are made up; the counts in the last step are Self-Instruct's (2212.10560). */
+WALKS.seedgrow = (st) => {
+  const SEED = '一盒有 12 支笔，3 盒一共有几支？'; const A = '一本书 80 页，每天读 10 页，几天读完？'; const B = '一件衣服 200 元，打八折再减 30 元，付几元？';
+  const mix = (c, n) => `color-mix(in oklab, ${c} ${n}%, var(--bg))`;
+  const root = h('div', { style: 'display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;font-size:14px;line-height:1.5;padding-top:8px' }); const box = h('div', {}, root); let step = 0;
+  const card = (t, on, ans) => h('div', { style: `padding:5px 9px;border-radius:8px;margin-top:6px;background:${on ? mix(on, 26) : 'var(--tint)'}` }, t, ans ? h('b', { style: 'display:block', text: ans }) : null);
+  const col = (name, note, on, kids) => h('section', { style: `border:1.5px solid ${on ? 'var(--s1)' : 'var(--line)'};border-radius:12px;padding:8px 10px;opacity:${on ? 1 : 0.6}` }, h('b', { text: name }), h('span', { style: 'color:var(--ink2);margin-left:8px;font-size:13px', text: note }), ...kids);
+  const draw = () => { root.textContent = ''; const narrow = box.clientWidth && box.clientWidth < 480; root.style.minHeight = narrow ? '354px' : '200px'; root.style.alignContent = 'start';
+    if (step === 5) { const n = [['人写的种子', 175, 'var(--s2)'], ['最后的题库', 52445, 'var(--s1)']]; root.append(h('div', { style: 'grid-column:1/-1' }, ...n.map(([t, v, c]) => h('div', { style: 'margin:14px 0' }, h('b', { text: `${t}：${v.toLocaleString('en-US')} 条` }), h('div', { style: `height:26px;margin-top:6px;border-radius:5px;background:${c};width:${Math.max(0.33, 100 * v / 52445)}%;min-width:2px` }))))); return; }
+    const pool = [card(SEED, step === 0 ? 'var(--s2)' : null)]; if (step >= 4) pool.push(card(A, 'var(--s1)'));
+    const ask = step === 0 ? [] : step === 3 ? [card('解这道题，写出步骤：' + A, 'var(--s2)')] : [card('例子：' + SEED + (step === 4 ? ' ' + A : ''), 'var(--s2)'), card('再出一道不同的题。')];
+    const out = step < 2 ? [] : step === 2 ? [card(A, 'var(--s1)')] : step === 3 ? [card(A), card('80 ÷ 10 = 8', 'var(--s1)', '答案：8 天')] : [card(B, 'var(--s1)')];
+    root.append(col('题库', `${step >= 4 ? 2 : 1} 道`, step === 0 || step === 4, pool), col('写给强模型的话', '', step === 1 || step >= 3, ask), col('强模型写出', '', step >= 2, out)); };
+  st.append(box); if (window.ResizeObserver) { let w = 0; new ResizeObserver(() => { if (box.clientWidth !== w) { w = box.clientWidth; draw(); } }).observe(box); }
+  draw(); return (i) => { step = i; draw(); };
+};
+
+}
+{ /* imgtok */
+/* A picture cut into patches, turned into vectors, put in front of the words. The picture is drawn here; the vectors are for show only. */
+WALKS.imgtok = (st) => {
+  const PW = 180, PH = 120, NC = 6, NR = 4, PS = 30; let step = 0;
+  const scene = () => { const c = (n, a) => s(n, a); return [
+    c('rect', { x: 0, y: 0, width: PW, height: PH, style: 'fill:color-mix(in oklab, var(--s1) 12%, var(--bg))' }), c('rect', { x: 0, y: 84, width: PW, height: 9, style: 'fill:var(--ink2)' }), c('rect', { x: 18, y: 93, width: 8, height: 27, style: 'fill:var(--ink2)' }), c('rect', { x: 152, y: 93, width: 8, height: 27, style: 'fill:var(--ink2)' }),
+    c('path', { d: 'M38 84C34 58 46 46 62 46S90 58 88 84Z', style: 'fill:var(--s2)' }), c('circle', { cx: 64, cy: 36, r: 17, style: 'fill:var(--s2)' }), c('path', { d: 'M50 28L49 9L62 20ZM78 28L79 9L66 20Z', style: 'fill:var(--s2)' }), c('circle', { cx: 58, cy: 35, r: 2.2, style: 'fill:var(--bg)' }), c('circle', { cx: 70, cy: 35, r: 2.2, style: 'fill:var(--bg)' }), c('path', { d: 'M84 66L108 62', style: 'stroke:var(--s2);fill:none', 'stroke-width': 8, 'stroke-linecap': 'round' }),
+    c('path', { d: 'M118 56H142L139 84H121Z', style: 'fill:var(--s1)' }), c('path', { d: 'M141 62C153 61 152 77 139 77', style: 'stroke:var(--s1);fill:none', 'stroke-width': 4 })]; };
+  const patch = (i, x, y, z, on) => { const c = i % NC, r = Math.floor(i / NC); const q = s('g', {}); q.append(s('svg', { x, y, width: z, height: z, viewBox: `${c * PS} ${r * PS} ${PS} ${PS}`, preserveAspectRatio: 'none' }, ...scene()), s('rect', { x, y, width: z, height: z, fill: 'none', style: `stroke:var(${on ? '--ink' : '--line'})`, 'stroke-width': on ? 2.5 : 1 })); return q; };
+  const PICK = 8;                                                         // the patch with the ear and the eyes
+  const val = (i, k, salt) => { const u = rng(i * 31 + k * 7 + salt); u(); return u() * 2 - 1; };
+  const vec = (g, x, y, w, i, n, col, salt, hh) => { for (let k = 0; k < n; k += 1) g.append(s('rect', { x: x, y: y + k * hh, width: w, height: hh - 2, rx: 3, style: `fill:color-mix(in oklab, var(${col}) ${Math.round(18 + 60 * Math.abs(val(i, k, salt)))}%, var(--bg))` })); };
+  const cv = canvas((box, W) => {
+    const slim = W < 480; const H = 300; const g = s('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': '一张图怎样变成一串向量，排在文字前面', style: 'fill:var(--ink)' });
+    const T = (x, y, t, o) => g.append(s('text', Object.assign({ x, y, text: t }, o || {})));
+    if (step <= 1) {
+      const z = Math.min(58, Math.floor((W - 20) / 6)); const gap = step ? 6 : 0; const w = z * NC + gap * (NC - 1); const x0 = (W - w) / 2; const y0 = 26;
+      T(W / 2, 14, step ? '切成 6 × 4 = 24 块' : '一张图：宽 84 像素，高 56 像素', { 'text-anchor': 'middle', class: 'b' });
+      if (!step) g.append(s('svg', { x: x0, y: y0, width: w, height: z * NR, viewBox: `0 0 ${PW} ${PH}` }, ...scene()));
+      else for (let i = 0; i < NC * NR; i += 1) { const x = x0 + (i % NC) * (z + gap); const y = y0 + Math.floor(i / NC) * (z + gap); g.append(patch(i, x, y, z, i === PICK)); }
+    } else if (step === 2) {
+      const z = slim ? 84 : 120; const y0 = 60; T(z / 2, 34, '第 9 块', { 'text-anchor': 'middle', class: 'b' }); g.append(patch(PICK, 0, y0, z, true)); T(z / 2, y0 + z + 22, '14 × 14 像素', { 'text-anchor': 'middle' });
+      const x1 = slim ? 128 : 220; T(x1, 34, '拉成一行', { class: 'b' }); for (let k = 0; k < 8; k += 1) { const c = k === 6 ? null : 1; if (c) { g.append(s('rect', { x: x1, y: y0 + k * 24, width: 56, height: 21, rx: 4, style: `fill:color-mix(in oklab, var(--s2) ${Math.round(15 + 65 * Math.abs(val(3, k, 2)))}%, var(--bg))` })); } else T(x1 + 28, y0 + k * 24 + 15, '⋮', { 'text-anchor': 'middle' }); }
+      T(x1, y0 + 8 * 24 + 18, '588 个数');
+      const x2 = slim ? 258 : 440; g.append(s('path', { d: `M${x1 + 68} ${y0 + 90}H${x2 - 12}`, style: 'stroke:var(--ink2);fill:none', 'stroke-width': 1.5 }), s('path', { d: `M${x2 - 20} ${y0 + 84}l8 6l-8 6`, style: 'stroke:var(--ink2);fill:none', 'stroke-width': 1.5 })); T((x1 + x2 + 56) / 2, y0 + 78, slim ? '乘矩阵' : '乘一个矩阵', { 'text-anchor': 'middle' });
+      T(x2, 34, slim ? '图块向量' : '这一块的向量', { class: 'b' }); vec(g, x2, y0, 56, PICK, 6, '--s1', 5, 24); T(x2, y0 + 6 * 24 + 18, slim ? '几百到上千个数' : '几百到上千个数', { 'text-anchor': slim ? 'middle' : 'start', x: slim ? Math.min(x2 + 28, W - 52) : x2 });
+    } else {
+      const words = ['图', '里', '有', '什么', '？']; const nImg = slim ? 4 : 8; const cells = nImg + 1 + (step === 5 ? words.length : 0); const cw = step === 5 ? Math.min(52, W / cells) : Math.min(62, W / cells); const z = cw - 6; const tot = cw * cells; const x0 = step === 5 ? (W - tot) / 2 : (W - tot) / 2;
+      const y1 = 60, y2 = 150; T(0, 18, step === 3 ? 'ViT：图块之间互相看' : step === 4 ? '投影层：换成语言模型的长度' : '一串向量，送进同一个语言模型', { class: 'b' });
+      const col = step === 3 ? '--s1' : '--s3'; const n = step === 3 ? 5 : 4;
+      const mid = (k) => x0 + k * cw + z / 2;
+      for (let k = 0; k < nImg; k += 1) { const i = k < nImg - 1 ? (slim ? 7 + k : 6 + k) : 23; const kk = k === nImg - 1 ? nImg : k; g.append(patch(i, x0 + kk * cw, y1 - 20, z, false)); vec(g, x0 + kk * cw, y2, z, i, n, col, step === 3 ? 9 : 13, 24); }
+      T(mid(nImg - 1), y1 - 20 + z / 2 + 5, '…', { 'text-anchor': 'middle' }); T(mid(nImg - 1), y2 + 48, '…', { 'text-anchor': 'middle' });
+      if (step === 3) { const f = slim ? 1 : 2; for (let k = 0; k <= nImg; k += 1) if (k !== f && k !== nImg - 1) g.append(s('path', { d: `M${mid(k)} ${y2 - 6}Q${(mid(k) + mid(f)) / 2} ${y2 - 24 - Math.abs(k - f) * 4} ${mid(f)} ${y2 - 6}`, fill: 'none', style: 'stroke:var(--s1)', 'stroke-width': 1.6, opacity: 0.65 })); T(W / 2, y2 + 5 * 24 + 18, '每一块的向量都带上了周围的内容', { 'text-anchor': 'middle' }); }
+      if (step === 4) { for (let k = 0; k <= nImg; k += 1) if (k !== nImg - 1) { vec(g, mid(k) - z / 4, y1 + z - 14, z / 2, k < nImg ? k : 23, 3, '--s1', 9, 9); g.append(s('path', { d: `M${mid(k)} ${y1 + z + 15}V${y2 - 7}M${mid(k) - 4} ${y2 - 12}l4 5l4 -5`, fill: 'none', style: 'stroke:var(--ink2)', 'stroke-width': 1.4 })); } T(W / 2, y2 + 4 * 24 + 22, '绿色向量和文字的 embedding 一样长', { 'text-anchor': 'middle' }); }
+      if (step === 5) { words.forEach((w, k) => { const x = x0 + (nImg + 1 + k) * cw; g.append(s('rect', { x, y: y1 - 20 + (z - 30) / 2, width: z, height: 30, rx: 6, style: 'fill:var(--tint);stroke:var(--line)' })); T(x + z / 2, y1 - 20 + z / 2 + 5, w, { 'text-anchor': 'middle', style: slim ? 'font-size:13px' : null }); vec(g, x, y2, z, 40 + k, n, '--ink2', 3, 24); });
+        const b = y2 + n * 24 + 10; const a1 = x0 + (nImg + 1) * cw - 6; const L = (p, q, t, c) => { g.append(s('path', { d: `M${p} ${b}V${b + 6}H${q}V${b}`, fill: 'none', style: `stroke:var(${c})`, 'stroke-width': 1.6 })); T((p + q) / 2, b + 25, t, { 'text-anchor': 'middle' }); }; L(x0, a1, '图来的向量', '--s3'); L(a1 + 6, x0 + tot - 6, '文字来的向量', '--ink2'); }
+    }
+    box.append(g);
+  });
+  st.append(cv); return (i) => { step = i; cv.redraw(); };
 };
 
 }
